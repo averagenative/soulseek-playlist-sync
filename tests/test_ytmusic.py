@@ -562,3 +562,37 @@ def test_a_capitalized_extension_still_uploads(cfg, fake, fast_uploads):
     ytmusic.save_sync_options(1, on=True, mode="upload", folders=["Mixes"])
     ytmusic.sync_library(cfg)
     assert hows(cfg) == {"Shouty": "upload"} and [c[1] for c in fake.calls if c[0] == "upload"] == ["01 Shouty.mp3"]
+
+
+def test_the_bell_lists_running_jobs_and_problems(cfg, fake, monkeypatch):
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv("WORKER", "0")
+    monkeypatch.setenv("SLSKD_URL", "http://127.0.0.1:9")
+    import app.web as web
+    importlib.reload(web)
+    with TestClient(web.app) as client:
+        end = time.time() + 10
+        while time.time() < end and not (db.get_kv("library_scan") or "").startswith("done"):
+            time.sleep(0.02)
+        nav = client.get("/partials/nav").text
+        assert "Nothing is running." in nav and "bell-count" not in nav and 'data-active="0"' in nav
+        # A playlist job, the library sync, and a sign-out all show, each with a link.
+        ytmusic.connect(cfg, FIREFOX)
+        pid = sync.add_playlist(cfg, "spotify", "sp1", "Desert")
+        with db.connect() as c:
+            c.execute("UPDATE playlists SET busy = 'Checking' WHERE id = ?", (pid,))
+        ytmusic.save_sync_options(1, on=True, folders=["Mixes"])
+        ytmusic._set_sync_status(1, step="Finding Kyuss - Thumb", done=12, total=3400)
+        monkeypatch.setattr(ytmusic, "sync_running", lambda profile: True)
+        nav = client.get("/").text
+        assert 'href="/playlists/spotify:sp1"><b>Desert</b>' in nav and "Checking" in nav
+        assert "Syncing your music to YouTube Music" in nav and "Finding Kyuss - Thumb (12 of 3,400)" in nav
+        assert '<span class="bell-count">2</span>' in nav and 'data-active="1"' in nav
+        fake.signed_in = False
+        ytmusic.check(cfg, force=True)
+        nav = client.get("/partials/nav").text
+        assert "Needs you" in nav and "YouTube Music signed you out" in nav and '<span class="bell-count">3</span>' in nav
+        # When the sync has stopped with a problem, that's something for the person, not a running job.
+        monkeypatch.setattr(ytmusic, "sync_running", lambda profile: False)
+        ytmusic._set_sync_status(1, state="failed", error="YouTube Music signed you out.")
+        assert "The YouTube Music sync stopped" in client.get("/partials/nav").text

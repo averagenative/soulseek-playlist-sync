@@ -27,5 +27,25 @@
     <a class="pill" href="/library" title="Browse your music and make playlists from it">My music</a>
     <a class="pill" href="/artists" title="Your artists: who they are, who shaped them, and who to listen to next">Artists</a>
     <a class="pill {{ 'active' if downloads_active else '' }}" href="/downloads"><span class="dot"></span>Downloads{% if downloads_active %} &middot; {{ downloads_active }}{% endif %}</a>
+    {% if me %}
+    <details class="bell" data-keep="bell" data-active="{{ 1 if jobs else 0 }}">
+      <summary class="pill {{ 'bad' if alerts else ('active' if jobs else '') }}" title="What's running, and what needs you" aria-label="Activity: {{ jobs|length }} running, {{ alerts|length }} need attention">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg>
+        {% if jobs or alerts %}<span class="bell-count">{{ jobs|length + alerts|length }}</span>{% endif %}
+      </summary>
+      <div class="bell-panel" role="status">
+        {% if alerts %}
+        <div class="eyebrow">Needs you</div>
+        <ul>{% for a in alerts %}<li class="alert">{% if a.url %}<a href="{{ a.url }}"><b>{{ a.title }}</b></a>{% else %}<b>{{ a.title }}</b>{% endif %}
+          <div class="muted small">{{ a.detail }}</div></li>{% endfor %}</ul>
+        {% endif %}
+        <div class="eyebrow">Running now</div>
+        {% if jobs %}
+        <ul>{% for j in jobs %}<li>{% if j.url %}<a href="{{ j.url }}"><b>{{ j.title }}</b></a>{% else %}<b>{{ j.title }}</b>{% endif %}
+          <div class="muted small">{{ j.detail }}</div></li>{% endfor %}</ul>
+        {% else %}<p class="muted small">Nothing is running.</p>{% endif %}
+      </div>
+    </details>
+    {% endif %}
     {% if is_admin %}<a class="pill" href="/settings" title="Settings">Settings</a>{% endif %}
     {% if me %}<a class="pill profile-pill" href="/profiles" title="Your profile, connections{{ ', and everyone else' if is_admin else '' }}"><span class="avatar tiny" aria-hidden="true">{{ me.name[:1]|upper }}</span>{{ me.name }}</a>{% endif %}

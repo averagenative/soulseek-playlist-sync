@@ -228,7 +228,61 @@ def _common() -> dict:
         "can_turn_on": control.available(cfg),
         "library": library.stats(),
         "downloads_active": _active_downloads(),
+        **_activity(cfg, me),
     }
+
+
+def _progress(st: dict) -> str:
+    step = st.get("step") or "Starting"
+    return f"{step} ({st['done']:,} of {st['total']:,})" if st.get("total") else step
+
+
+def _activity(cfg: Config, me: dict | None) -> dict:
+    """What the bell in the top bar lists: jobs running now, and things that need the person's attention.
+    Each is {"title", "detail", "url"}. Reads only the database and in-memory flags, so every page can show it."""
+    jobs, alerts = [], []
+    if not me:
+        return {"jobs": jobs, "alerts": alerts}
+    mine = me["id"]
+    scan = db.get_kv("library_scan") or ""
+    if scan.startswith("running"):
+        jobs.append({"title": "Scanning your music library", "detail": scan.partition(": ")[2] or "Looking for new and changed files",
+                     "url": "/library"})
+    if ytmusic.sync_running(mine):
+        jobs.append({"title": "Syncing your music to YouTube Music", "detail": _progress(ytmusic.sync_status(mine)),
+                     "url": "/profiles#ytmusic-sync"})
+    with db.connect() as c:
+        busy = c.execute("SELECT id, name, busy, owner FROM playlists WHERE busy IS NOT NULL ORDER BY name COLLATE NOCASE").fetchall()
+        failed = c.execute("SELECT id, name, error FROM playlists WHERE error IS NOT NULL AND busy IS NULL AND owner = ? "
+                           "ORDER BY name COLLATE NOCASE", (mine,)).fetchall()
+        moving = c.execute("SELECT COUNT(*) FROM downloads d WHERE d.state IN ('searching', 'queued', 'downloading') OR "
+                           "(d.state IN ('pending', 'found') AND EXISTS (SELECT 1 FROM items i WHERE i.song_key = d.song_key "
+                           "AND i.want = 1 AND i.skip = 0))").fetchone()[0]
+    for p in busy:
+        whose = "" if p["owner"] == mine else f" ({profiles.name_of(p['owner'])}'s)"
+        jobs.append({"title": f"{p['name']}{whose}", "detail": p["busy"], "url": f"/playlists/{p['id']}"})
+    if moving:
+        jobs.append({"title": "Downloads", "detail": f"{moving:,} {'song' if moving == 1 else 'songs'} being searched for or downloaded",
+                     "url": "/downloads"})
+    if favorites.running(mine):
+        jobs.append({"title": "Syncing favorites", "detail": favorites.status(mine).get("step") or "Starting", "url": "/favorites"})
+    if hits.running():
+        jobs.append({"title": "Looking up songs for hits playlists", "detail": _progress(hits.status()), "url": None})
+    if artists.running():
+        jobs.append({"title": "Looking up artists", "detail": _progress(artists.status()), "url": "/artists"})
+
+    if ytmusic.needs_reconnect(cfg):
+        alerts.append({"title": "YouTube Music signed you out", "detail": "Paste fresh headers to reconnect.", "url": "/ytmusic/connect"})
+    ys = ytmusic.sync_status(mine)
+    if not ytmusic.sync_running(mine) and ytmusic.sync_options(mine)["on"] and (ys.get("state") == "failed" or ys.get("note")):
+        alerts.append({"title": "The YouTube Music sync stopped", "detail": ys.get("error") or ys.get("note"),
+                       "url": "/profiles#ytmusic-sync"})
+    fs = favorites.status(mine)
+    if fs.get("state") == "error":
+        alerts.append({"title": "The favorites sync stopped", "detail": fs.get("error"), "url": "/favorites"})
+    for p in failed:
+        alerts.append({"title": p["name"], "detail": p["error"], "url": f"/playlists/{p['id']}"})
+    return {"jobs": jobs, "alerts": alerts}
 
 
 def _active_downloads() -> int:

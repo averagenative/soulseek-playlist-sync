@@ -540,3 +540,19 @@ ol.suggestions { list-style: none; margin: 0; padding: 0; display: flex; flex-di
 .copy-form { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; margin: 0; }
 .stack.flat { padding: 0; margin: 0; border: 0; box-shadow: none; background: none; }
 .check > span { flex: 1; }
+
+/* the activity bell */
+.bell { position: relative; }
+.bell > summary { list-style: none; cursor: pointer; padding: 4px 9px; }
+.bell > summary::-webkit-details-marker { display: none; }
+.bell[open] > summary { border-color: var(--accent); color: var(--text); }
+.bell-count { font-variant-numeric: tabular-nums; font-weight: 700; }
+.bell-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; width: min(380px, calc(100vw - 24px));
+  max-height: min(70vh, 520px); overflow: auto; padding: 12px 14px; background: var(--surface); color: var(--text);
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); white-space: normal; text-align: left; }
+.bell-panel ul { list-style: none; margin: 6px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.bell-panel ul:last-child, .bell-panel p { margin-bottom: 0; }
+.bell-panel li { overflow-wrap: anywhere; }
+.bell-panel li.alert b { color: var(--bad); }
+.bell-panel .muted { font-weight: 400; }
+@media (max-width: 640px) { .bell { position: static; } .bell-panel { left: 12px; right: 12px; width: auto; top: auto; margin-top: 8px; } }
