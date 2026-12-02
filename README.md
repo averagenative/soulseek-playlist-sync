@@ -13,8 +13,9 @@ Keep local MP3 copies of your Apple Music and Spotify playlists. Pick a playlist
 - **Careful downloads.** MP3 only, 192 kbps or better (320 preferred), and the length has to match the streaming service's within 3 seconds, so you don't get live versions or the wrong edit.
 - **Clean tags.** Every file is retagged from the streaming service: title, artist, album, album artist, track number, year, ISRC, and cover art (ID3v2.3, which every player reads).
 - **YouTube fallback (optional).** For songs Soulseek doesn't have, it searches YouTube Music first for official "Artist - Topic" audio uploads, and skips covers, live takes, and sped-up edits.
-- **Copy playlists between services.** Make a Spotify copy of an Apple Music playlist, or an Apple Music copy of a Spotify playlist, matched by ISRC.
-- **Sync favorites.** Add the songs you like on Spotify to Apple Music Favorite Songs, the songs you favorite on Apple Music to Spotify Liked Songs, or both, on a schedule.
+- **Copy playlists between services.** Copy any playlist to Spotify, Apple Music, or YouTube Music. When a service has a song on several albums, the copy uses the one on the song's own album, not a compilation.
+- **YouTube Music accounts.** Track your YouTube Music playlists, Liked Music, and library, copy playlists to it, and put your own music in its library: from its catalog, or by uploading your files, including songs no catalog has.
+- **Sync favorites.** Keep the songs you favorite on Spotify, Apple Music, and YouTube Music in step, on a schedule.
 - **Browse your own music** on the **My music** page: search, filter by folder, play songs, and see album art from your files.
 - **Make playlists from your music**, by hand or as "every song in these folders" playlists that keep up as your library changes, and copy them to Spotify, Apple Music, or both. Put your whole collection on your phone's music app and shuffle it.
 - **Hits playlists.** Keep only the standout songs of each album in a big collection: the songs that charted, came out as singles, or get the most listeners, plus your favorites. The filler stays out.
@@ -141,6 +142,40 @@ Copying playlists to Spotify needs permission to create playlists. If a playlist
 
 Spotify only lets apps read playlists you own or collaborate on, plus Liked Songs. Playlists you only follow are listed but can't be added. If Spotify returns a 403 error, add your account under **User Management** in your Spotify app's dashboard page.
 
+## Connect YouTube Music
+
+YouTube Music has no sign-in for apps, so the app uses the one your browser has: you copy the request headers of a signed-in browser tab and paste them into the app. Each person does this on their own profile.
+
+> **Warning:** Those headers are your whole Google sign-in, not only YouTube Music. The app saves them in its data folder (`DATA_DIR`), readable only by the app, and never shows them again. Keep the app on your home network, and click **Disconnect** on your **Profiles** page to delete them.
+
+1. Click your name at the top of the page to open **Profiles**, and click **Connect** next to **YouTube Music**.
+1. In a browser where you stay signed in, open https://music.youtube.com and sign in with the account you listen with.
+1. Press **F12**, open the **Network** tab, and type `browse` in the filter box.
+1. Click **Library** in YouTube Music, then click a `browse` request whose method is POST.
+1. Copy its request headers. In Firefox, right-click the request, then click **Copy Value** > **Copy Request Headers**. In Chrome, select everything under **Request Headers** and copy it.
+1. Paste them into the app and click **Connect**. The app checks the sign-in with YouTube Music and shows the account's name.
+
+After that, **+ YouTube Music** on the home page lists your playlists, **Liked Music**, and your **YouTube Music library** to track, like Apple Music and Spotify playlists.
+
+Things to know:
+
+- **Signing out of that browser signs the app out too.** The sign-in otherwise lasts about two years. When YouTube Music stops accepting it, the app says "YouTube Music signed you out" and asks for fresh headers.
+- **Brand accounts can't upload.** If your YouTube channel is a brand account (a channel separate from your Google profile), tracking, copies, and favorites work, but Google doesn't allow music uploads on it. The app says so when you connect. To use uploads, connect your personal Google account instead.
+- **This isn't an official API.** The app uses the open source [ytmusicapi](https://github.com/sigma67/ytmusicapi) library, which talks to YouTube Music the way its web page does. It can stop working when YouTube Music changes, and Google publishes no limits for it. The app works one song at a time and paces its searches.
+
+### Put your music in your YouTube Music library
+
+On your **Profiles** page, **Sync my music to YouTube Music** puts the songs in the library folders you choose into your YouTube Music library, and keeps up as you add music. Choose how:
+
+- **Catalog first** adds YouTube Music's own version of each song, and uploads your file only when YouTube Music doesn't have the song. It's quick, about 15 songs a minute, but those are YouTube Music's copies: one can differ from yours, or be withdrawn.
+- **Upload everything** uploads every file. It's slow, about as fast as your connection uploads, but the library is your exact files, and uploads play without ads or a Premium plan.
+
+You can start with **Catalog first** and switch to **Upload everything** later: the sync then uploads your file for each song it had added from the catalog, and leaves the catalog entries in place.
+
+The sync only adds. Deleting a file, leaving a folder out, or switching the sync off removes nothing from YouTube Music. It records what it did for each song, so a restart continues where it stopped, and it lists the songs it couldn't add with the reason: a format YouTube Music doesn't take (it takes MP3, M4A, FLAC, OGG, and WMA), a file over 300 MB, or a file with no title or artist tag. Those are tried again after 30 days.
+
+Before the first upload, YouTube Music asks each account to accept its upload policy once: on music.youtube.com, click your picture, click **Upload music**, and upload any song.
+
 ## Add YouTube playlists
 
 YouTube and YouTube Music playlists need no sign-in and no setup. The playlist has to be Public or Unlisted.
@@ -192,7 +227,7 @@ Media servers that scan your music folder (Navidrome, Jellyfin, Plex) pick up th
 
 ## Copy a playlist to the other service
 
-On a playlist's page, the **Copy to Spotify** or **Copy to Apple Music** panel makes a playlist with the same songs on the other service. Songs are matched by ISRC, or by title, artist, and length when there's no ISRC match. The copy uses the playlist's name in the app, so to give a copy another name, rename the playlist in its **Settings** first.
+On a playlist's page, the **Copy to Spotify**, **Copy to Apple Music**, and **Copy to YouTube Music** panels make a playlist with the same songs on that service. Songs are matched by ISRC, or by title, artist, and length when there's no ISRC match. YouTube Music has no ISRC lookup, so its matches are always by title, artist, and length, which finds about four in five songs of a typical library. When a service has the song on several albums, the app picks the one on the song's own album, then any regular release, and a compilation only when there's nothing else. The copy uses the playlist's name in the app, so to give a copy another name, rename the playlist in its **Settings** first.
 
 Matching allows for the usual differences between services: a title Apple Music censors ("F\*\*k"), a dropped g ("Fuckin'" and "Fucking"), a "(Bonus Track)" tag, and a duo credited differently ("JAY-Z & Ye" and "JAY-Z & Kanye West").
 
@@ -200,34 +235,35 @@ The panel links to the songs the other service didn't find. To find one yourself
 
 1. Click the **songs not found** link in the panel.
 1. Next to the song, click **Find**. The app searches by artist and title, and by title alone, which finds a song credited to another artist (such as a 2Pac song credited to Thug Life). Use **Preview** to compare, or search with other words.
-1. Click **Use this**. An Apple Music copy gets the song right away; a Spotify copy gets it at the next **Update**. The app keeps your pick from then on.
+1. Click **Use this**. An Apple Music or YouTube Music copy gets the song right away; a Spotify copy gets it at the next **Update**. The app keeps your pick from then on.
 
 Songs that weren't found are searched again at the first **Update** a week later.
 
-Click **Update** to bring the copy up to date later. The two directions behave differently:
+Click **Update** to bring the copy up to date later. The services behave differently:
 
 - **To Spotify:** the copy is made identical every time, with the same songs in the same order.
 - **To Apple Music:** new songs are added. Apple's API doesn't let apps remove or reorder songs, so songs removed from the original stay in the Apple Music copy until you remove them in the Music app. A song you remove from the Apple Music copy isn't added back.
+- **To YouTube Music:** new songs are added, and songs the app added that have left the original are taken out. Songs you add to the copy yourself stay. A YouTube Music playlist holds 5,000 songs, so a bigger playlist gets its first 5,000. For a playlist made from your own music, select **Upload songs YouTube Music doesn't have** to upload those files to your account and add them to the copy; each file is uploaded once.
 
-## Sync favorites between Spotify and Apple Music
+Matches the app remembered before it preferred a song's own album can point at a compilation. An admin can clear those under **Settings** > **Matches on compilations**. It removes nothing from Apple Music, which doesn't let apps remove songs.
 
-The **Sync favorites** page keeps Spotify Liked Songs and Apple Music Favorite Songs in step. It needs both services connected.
+## Sync favorites between services
+
+The **Sync favorites** page keeps Spotify Liked Songs, Apple Music Favorite Songs, and YouTube Music Liked Music in step. It needs at least two of the services connected.
 
 1. On the home page, click **Sync favorites**.
-1. Choose one or both directions:
-   - **Add songs I like on Spotify to my Apple Music Favorite Songs.**
-   - **Add songs I favorite on Apple Music to my Spotify Liked Songs.**
+1. For each service that should receive favorites, select **Add songs I favorite on the other services to my ...**.
 1. To keep them in sync, also select **Keep them in sync: run every 6 hours**. Click **Save**.
-1. Click **Check**. The page lists the songs a sync would add to each service, and the songs it can't find there. Nothing changes on either service.
+1. Click **Check**. The page lists the songs a sync would add to each service, and the songs it can't find there. Nothing changes on any service.
 1. Click **Sync now**.
 
 How it behaves:
 
-- **It only adds.** It carries each song across once and remembers the pair, so a song you later remove on either service stays removed. It never removes a favorite.
-- **Songs are matched** by ISRC, or by title, artist, and length. A song that's already a favorite on both services, even as a different version, is left alone.
+- **It only adds.** It carries each song across once and remembers which favorites are the same song, so a song you later remove on one service stays removed there. It never removes a favorite.
+- **Songs are matched** by ISRC, or by title, artist, and length. A song that's already a favorite on two services, even as a different version, is left alone.
 - **On Apple Music**, a favorited song is also added to your library, as the Music app does when you favorite a song.
 - **Spotify needs one more permission** to add Liked Songs. If you connected Spotify before this feature, the page asks you to reconnect.
-- **The first run takes a while** for a big collection: it searches the other service for each song, roughly 100 songs a minute. Later runs only look at new favorites.
+- **The first run takes a while** for a big collection: it searches the other services for each song, roughly 100 songs a minute. Later runs only look at new favorites.
 - The app finds Apple's Favorite Songs playlist by its English name. If your Apple Music is set to another language, syncing to Apple Music works, but songs you favorite on Apple Music aren't read.
 
 ## Make playlists from your own music
@@ -402,6 +438,7 @@ The following environment variables configure things that can't change while the
 | `DISCOGS_TOKEN` or `DISCOGS_TOKEN_FILE` | none | Discogs personal access token. Raises Discogs' limit from 25 to 60 requests a minute. |
 | `THEAUDIODB_API_KEY` or `THEAUDIODB_API_KEY_FILE` | none | TheAudioDB key. Adds TheAudioDB bios; pictures work without it. |
 | `SUGGESTIONS_DIR` | `Suggestions` | Folder under `MUSIC_ROOT` for the playlists that **Get their hits** makes. Also on the Settings page. |
+| `YTMUSIC_DIR` | `YouTubeMusic` | Folder under `MUSIC_ROOT` for playlists tracked from a YouTube Music account. Also on the Settings page. |
 | `YOUTUBE_COOKIES_FILE` | none | A `cookies.txt` from a browser signed in to YouTube, so age-restricted videos download. yt-dlp writes to it, so it can't be read-only. |
 | `SLSKD_CONTROL` | `none` | `docker` or `webhook` adds a **Turn on** button for a stopped slskd. `docker` needs `/var/run/docker.sock` mounted and `SLSKD_CONTAINERS` (container names, in start order); `webhook` needs `SLSKD_CONTROL_URL`. |
 

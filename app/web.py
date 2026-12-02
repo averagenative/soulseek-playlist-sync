@@ -471,8 +471,18 @@ def settings_page(request: Request, saved: int = 0, error: str | None = None):
     _admin_only()
     return templates.TemplateResponse(request, "settings.html", {
         **_common(), "cfg": C(), "base": base_cfg, "fields": settings.EDITABLE, "overridden": settings.overrides(),
-        "saved": saved, "error": error,
+        "saved": saved, "error": error, "recheck": mirror.recheck_status(),
     })
+
+
+@app.post("/settings/recheck-compilations")
+def settings_recheck_compilations():
+    """Clear remembered Apple Music matches that point at compilations, using the admin's Apple Music."""
+    _admin_only()
+    if not apple.user_token(C()):
+        return _back("/settings?error=Connect Apple Music first")
+    threading.Thread(target=mirror.recheck_compilations, args=(C(),), daemon=True, name="recheck-compilations").start()
+    return _back("/settings?saved=1#matches")
 
 
 @app.post("/settings")
@@ -718,12 +728,12 @@ def ytmusic_playlists(request: Request):
 def _favorites_ctx() -> dict:
     cfg = C()
     o = favorites.options(cfg.profile)
-    sp_ok, am_ok = spotify.connected(cfg), bool(apple.user_token(cfg))
+    have = favorites.connected(cfg)
     return {
         "opts": o, "fav": favorites.status(cfg.profile), "fav_running": favorites.running(cfg.profile),
-        "pairs": favorites.pair_count(cfg.profile),
-        "needs_likes_scope": sp_ok and o["to_spotify"] and not spotify.can_save_likes(cfg),
-        "fav_ready": sp_ok and am_ok and (o["to_apple"] or o["to_spotify"]),
+        "pairs": favorites.pair_count(cfg.profile), "fav_services": favorites.SERVICES, "fav_connected": have,
+        "needs_likes_scope": "spotify" in have and o["to_spotify"] and not spotify.can_save_likes(cfg),
+        "fav_ready": len(have) >= 2 and any(o.get(f"to_{n}") for n in have),
     }
 
 
@@ -739,8 +749,9 @@ def favorites_partial(request: Request):
 
 
 @app.post("/favorites/options")
-def favorites_options(to_apple: str = Form(""), to_spotify: str = Form(""), auto: str = Form("")):
-    favorites.save_options(_me()["id"], bool(to_apple), bool(to_spotify), bool(auto))
+def favorites_options(to_apple: str = Form(""), to_spotify: str = Form(""), auto: str = Form(""),
+                      to_ytmusic: str = Form("")):
+    favorites.save_options(_me()["id"], bool(to_apple), bool(to_spotify), bool(auto), bool(to_ytmusic))
     return _back("/favorites?saved=1")
 
 

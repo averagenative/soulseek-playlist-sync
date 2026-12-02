@@ -242,6 +242,38 @@ def run(cfg: Config, pid: str, target: str | None = None) -> None:
 
 # ------------------------------------------------------------------ songs the copy didn't find
 
+RECHECK_KEY = "compilation_recheck"
+
+
+def recheck_status() -> dict:
+    return json.loads(db.get_kv(RECHECK_KEY) or "{}")
+
+
+def recheck_compilations(cfg: Config) -> dict:
+    """Forget remembered Apple Music matches that are on a compilation when the song itself isn't, so the
+    next copy or favorites sync picks the version on the song's own album. Matches made before the app
+    preferred albums can be like this. Nothing is removed from Apple Music: its API can't remove songs."""
+    from .match import album_rank
+    db.set_kv(RECHECK_KEY, json.dumps({"state": "running", "started": db.now()}))
+    try:
+        with db.connect() as c:
+            links = [dict(r) for r in c.execute(
+                "SELECT l.song_key, l.remote_id, s.album FROM song_links l JOIN songs s ON s.key = l.song_key "
+                "WHERE l.target = 'apple' AND l.remote_id != ''")]
+        numeric = [l for l in links if l["remote_id"].isdigit()]       # catalog IDs; library IDs can't be looked up
+        with apple.Client(cfg) as api:
+            albums = api.catalog_albums(sorted({l["remote_id"] for l in numeric}))
+        drop = [l["song_key"] for l in numeric if l["remote_id"] in albums
+                and album_rank(l["album"], albums[l["remote_id"]]) == 2]
+        with db.connect() as c:
+            c.executemany("DELETE FROM song_links WHERE target = 'apple' AND song_key = ?", [(k,) for k in drop])
+        out = {"state": "done", "finished": db.now(), "checked": len(numeric), "cleared": len(drop)}
+    except ERRORS as e:
+        out = {"state": "failed", "finished": db.now(), "error": str(e)[:300]}
+    db.set_kv(RECHECK_KEY, json.dumps(out))
+    return out
+
+
 def uploads_on(pid: str) -> bool:
     """Whether this playlist's YouTube Music copy uploads the files the catalog doesn't have."""
     return db.get_kv(f"ytmusic_upload:{pid}") == "1"

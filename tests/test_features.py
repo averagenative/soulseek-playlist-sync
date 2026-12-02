@@ -265,3 +265,33 @@ def test_slskd_status_reads_the_login_from_application(cfg):
     assert c.status() == {"reachable": True, "version": "0.26.2.0", "connected": False, "error": None}
     c.http = httpx.Client(base_url="http://slskd/api/v0", transport=httpx.MockTransport(handler({})))
     assert c.status()["version"] == "0.26.2.0" and c.status()["connected"] is None      # an older slskd
+
+
+def test_recheck_forgets_matches_on_compilations(tmp_path, monkeypatch):
+    from app import apple, config, db, mirror, settings, sync
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("MUSIC_ROOT", str(tmp_path / "music"))
+    cfg = config.load()
+    db.init(cfg.db_path)
+    settings.init(cfg)
+    song = lambda k, album: {"key": k, "title": k, "artist": "Nirvana", "album": album}
+    with db.connect() as c:
+        sync._save_songs(c, [song("spotify:a", "Nevermind"), song("spotify:b", "Nevermind"), song("spotify:c", "Greatest Hits"),
+                             song("spotify:d", "Nevermind")])
+        for key, rid in (("spotify:a", "101"), ("spotify:b", "102"), ("spotify:c", "103"), ("spotify:d", "")):
+            c.execute("INSERT INTO song_links (song_key, target, remote_id, checked_at) VALUES (?, 'apple', ?, 1)", (key, rid))
+        c.execute("INSERT INTO song_links (song_key, target, remote_id, checked_at) VALUES ('spotify:a', 'spotify', 'x', 1)")
+
+    class Api:
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def catalog_albums(self, ids):
+            assert ids == ["101", "102", "103"]
+            return {"101": "Now That's What I Call the 90s", "102": "Nevermind (Remastered)", "103": "Greatest Hits"}
+    monkeypatch.setattr(apple, "Client", lambda cfg: Api())
+    assert mirror.recheck_compilations(cfg)["cleared"] == 1 and mirror.recheck_status()["checked"] == 3
+    with db.connect() as c:
+        left = {(r[0], r[1]) for r in c.execute("SELECT song_key, target FROM song_links")}
+    # Only the song whose match was on a compilation it isn't on itself is forgotten.
+    assert ("spotify:a", "apple") not in left and {("spotify:b", "apple"), ("spotify:c", "apple"), ("spotify:d", "apple"),
+                                                   ("spotify:a", "spotify")} <= left

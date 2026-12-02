@@ -153,7 +153,7 @@ def remove(cfg: Config, pid: int) -> None:
     if pcfg.profile_dir != cfg.data_dir:
         shutil.rmtree(pcfg.profile_dir, ignore_errors=True)
     with db.connect() as c:
-        c.execute("DELETE FROM favorite_pairs WHERE profile = ?", (pid,))
+        c.execute("DELETE FROM favorite_links WHERE profile = ?", (pid,))
         c.execute("DELETE FROM hit_favorites WHERE profile = ?", (pid,))
         c.execute("DELETE FROM ytmusic_library WHERE profile = ?", (pid,))
         for key in favorites.kv_keys(pid) + [f"spotify_pkce:{pid}", f"apple_connect_nonce:{pid}"]:

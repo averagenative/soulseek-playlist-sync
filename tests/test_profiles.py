@@ -47,13 +47,13 @@ def test_upgrade_gives_everything_to_the_first_profile(cfg):
     # Put the database back the way it was before profiles, with some favorites history.
     with sqlite3.connect(cfg.db_path) as c:
         c.executescript("""
-            DROP TABLE profiles; DROP TABLE favorite_pairs; DROP TABLE hit_favorites;
+            DROP TABLE profiles; DROP TABLE favorite_links; DROP TABLE hit_favorites;
             ALTER TABLE playlists DROP COLUMN owner;
             CREATE TABLE favorite_pairs (spotify_id TEXT NOT NULL, apple_id TEXT NOT NULL, added_to TEXT, at REAL,
                                          PRIMARY KEY (spotify_id, apple_id));
             CREATE INDEX favorite_pairs_apple ON favorite_pairs(apple_id);
             CREATE TABLE hit_favorites (song_key TEXT PRIMARY KEY);
-            INSERT INTO favorite_pairs VALUES ('s1', 'a1', 'apple', 1.0), ('s2', 'a2', NULL, 2.0);
+            INSERT INTO favorite_pairs VALUES ('s1', 'a1', 'apple', 1.0), ('s2', 'a2', NULL, 2.0), ('s1b', 'a1', NULL, 3.0);
             INSERT INTO hit_favorites VALUES ('local:one'), ('local:two');
         """)
     db.init(cfg.db_path)
@@ -62,8 +62,15 @@ def test_upgrade_gives_everything_to_the_first_profile(cfg):
     assert [(p["id"], p["name"], p["admin"], p["password"], p["folder"]) for p in ps] == [(1, "Me", 1, None, "")]
     assert sync.playlist(pid)["owner"] == 1 and pid == "spotify:liked"
     with db.connect() as c:
-        assert [tuple(r) for r in c.execute("SELECT profile, spotify_id, apple_id, added_to FROM favorite_pairs "
-                                            "ORDER BY spotify_id")] == [(1, "s1", "a1", "apple"), (1, "s2", "a2", None)]
+        # The old pairs table becomes favorite_links: each pair is one song, and two pairs that share a
+        # song are one song. What the app added is kept.
+        rows = [tuple(r) for r in c.execute("SELECT profile, song, service, remote_id, added_by_app FROM favorite_links "
+                                            "ORDER BY service, remote_id")]
+        assert [(r[0], r[2], r[3], r[4]) for r in rows] == [(1, "apple", "a1", 1), (1, "apple", "a2", 0), (1, "spotify", "s1", 0),
+                                                            (1, "spotify", "s1b", 0), (1, "spotify", "s2", 0)]
+        song = {r[3]: r[1] for r in rows}
+        assert song["a1"] == song["s1"] == song["s1b"] != song["a2"] == song["s2"]
+        assert not c.execute("SELECT 1 FROM sqlite_master WHERE name = 'favorite_pairs'").fetchone()
         assert {tuple(r) for r in c.execute("SELECT profile, song_key FROM hit_favorites")} == {(1, "local:one"), (1, "local:two")}
     assert favorites.pair_count(1) == 2 and favorites.pair_count(2) == 0
 
@@ -103,7 +110,7 @@ def test_remove_a_profile(cfg):
     apple.save_user_token(acfg, "x" * 50)
     pid = sync.add_playlist(acfg, "spotify", "liked", "Liked Songs")
     with db.connect() as c:
-        c.execute("INSERT INTO favorite_pairs (profile, spotify_id, apple_id) VALUES (?, 's', 'a')", (ana,))
+        c.execute("INSERT INTO favorite_links (profile, song, service, remote_id) VALUES (?, 1, 'spotify', 's')", (ana,))
     favorites.save_options(ana, True, False, True)
     profiles.remove(cfg, ana)
     assert profiles.get(ana) is None and sync.playlist(pid) is None
@@ -166,7 +173,7 @@ def test_work_on_a_playlist_uses_its_owners_connections(cfg, monkeypatch):
 def test_favorites_and_hits_per_profile(cfg):
     ana = profiles.add("Ana")
     favorites.save_options(ana, True, True, True)
-    assert favorites.options(1) == {"to_apple": False, "to_spotify": False, "auto": False}
+    assert favorites.options(1) == {"to_apple": False, "to_spotify": False, "to_ytmusic": False, "auto": False}
     assert db.get_kv("favorites_options") is None and db.get_kv(f"favorites_options:{ana}")
     key = library.song_key("Radiohead", "Karma Police", "")
     with db.connect() as c:

@@ -53,16 +53,16 @@
 
 ## 7. Favorites
 
-- [ ] 7.1 Check `rate_song` on a real account (like, read Liked Music, remove the like)
-- [ ] 7.2 Add `favorite_links` and migrate `favorite_pairs` into it in one transaction; test the migration on a copy of a real database
-- [ ] 7.3 Rework `app/favorites.py` for any set of connected services: read each service's favorites, link songs already favorited on several, match new ones with the copy matchers, and add where the profile's options say to
-- [ ] 7.4 Options and status on the Favorites page for three services
-- [ ] 7.5 Read Liked Music in `hits._profile_favorites()`
-- [ ] 7.6 Tests: the migration keeps pairs, a new like spreads to the services switched on, a removed like stays removed, two services only, and Liked Music as hits favorites
+- [x] 7.1 Check `rate_song` on a real account (like, read Liked Music, remove the like)
+- [x] 7.2 Add `favorite_links` and migrate `favorite_pairs` into it in one transaction (tested against a database in the old shape; the check on a copy of the live database is part of 8.4, because the server was down)
+- [x] 7.3 Rework `app/favorites.py` for any set of connected services: read each service's favorites, link songs already favorited on several, match new ones with the copy matchers, and add where the profile's options say to
+- [x] 7.4 Options and status on the Favorites page for three services
+- [x] 7.5 Read Liked Music in `hits._profile_favorites()`
+- [x] 7.6 Tests: the migration keeps pairs, a new like spreads to the services switched on, a removed like stays removed, two services only, and Liked Music as hits favorites
 
 ## 8. Docs and release
 
-- [ ] 8.1 README: connect YouTube Music (with the session-cookie warning), track its playlists, copy to it, uploads and their limits, favorites, and the new settings
-- [ ] 8.2 `docs/design.md`: the module, the sign-in file, matching, playlist writes, uploads, and `favorite_links`
+- [x] 8.1 README: connect YouTube Music (with the session-cookie warning), track its playlists, copy to it, uploads and their limits, favorites, and the new settings
+- [x] 8.2 `docs/design.md`: the module, the sign-in file, matching, playlist writes, uploads, and `favorite_links`
 - [ ] 8.3 Check the pages in a running instance with screenshots at desktop and phone widths, and run one real copy and one real upload on the user's account
-- [ ] 8.4 Commit, push, publish the image, and deploy, after asking
+- [ ] 8.4 Commit, push, publish the image, and deploy, after asking; before deploying, run the `favorite_pairs` migration on a copy of the live database

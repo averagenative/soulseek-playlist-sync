@@ -29,7 +29,7 @@ from collections import defaultdict
 
 import httpx
 
-from . import apple, db, library, lookups, spotify
+from . import apple, db, library, lookups, spotify, ytmusic
 from .config import Config
 from .lookups import MAX_ERRORS, GeniusRefused, StepStopped
 from .match import artist_matches, credited_names, norm, norm_title, primary_artist, title_matches
@@ -282,6 +282,8 @@ def _profile_favorites(cfg: Config, name: str) -> None:
     if spotify.connected(cfg):
         sources.append(("Spotify Liked Songs",
                         lambda: _read(spotify.Client(cfg), lambda s: s.playlist_tracks(spotify.LIKED))))
+    if ytmusic.connected(cfg):
+        sources.append(("YouTube Music Liked Music", lambda: _read(ytmusic.Likes(cfg), lambda y: y.liked())))
     for label, fn in sources:
         _step(f"Reading {name}'s {label}")
         try:

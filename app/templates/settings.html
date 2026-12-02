@@ -87,4 +87,17 @@
 
   <div class="actions"><button class="btn primary">Save</button></div>
 </form>
+<div class="settings-form" id="matches" style="margin-top: 16px">
+<fieldset>
+  <legend>Matches on compilations</legend>
+  <p class="muted small">When Apple Music has a song on several albums, the app picks the one on the song's own album. Matches it remembered
+    before it worked that way can point at a compilation. This checks every remembered Apple Music match and forgets the ones on compilations,
+    so the next copy or favorites sync picks the album version. It removes nothing from Apple Music: Apple doesn't let apps remove songs,
+    so a compilation version already in a playlist stays until you remove it there.</p>
+  {% if recheck.state == 'running' %}<p class="small"><span class="badge busy">Checking</span> Reload the page in a minute.</p>
+  {% elif recheck.state == 'done' %}<p class="small">Last check {{ recheck.finished|ago }}: {{ recheck.cleared|n }} of {{ recheck.checked|n }} matches were on compilations and were forgotten.</p>
+  {% elif recheck.state == 'failed' %}<p class="notice bad small">The last check stopped: {{ recheck.error }}</p>{% endif %}
+  <form method="post" action="/settings/recheck-compilations" class="inline"><button class="btn small" {% if recheck.state == 'running' %}disabled{% endif %}>Check remembered matches</button></form>
+</fieldset>
+</div>
 {% endblock %}

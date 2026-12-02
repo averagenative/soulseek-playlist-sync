@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 # Tables with a profile in their primary key: kept apart so an older table can be rebuilt into them.
+# favorite_pairs is from before YouTube Music: init() moves its rows into favorite_links and drops it.
 FAVORITE_PAIRS = """CREATE TABLE IF NOT EXISTS favorite_pairs (
     profile    INTEGER NOT NULL DEFAULT 1,
     spotify_id TEXT NOT NULL,             -- Spotify track ID
@@ -151,9 +152,19 @@ CREATE TABLE IF NOT EXISTS song_links (
 );
 CREATE INDEX IF NOT EXISTS library_norm_title ON library(norm_title);
 
--- Favorites sync: a Spotify Liked Song and its Apple Music Favorite Song, per profile. Once a pair is
--- here, the app never adds either one again, so a song you remove on one service stays removed.
-""" + FAVORITE_PAIRS + """;
+-- Favorites sync: which favorites on Spotify, Apple Music and YouTube Music are the same song, per profile.
+-- Rows with the same song number are one song. Once a song has a row for a service, the app never adds it
+-- there again, so a favorite you remove on one service stays removed.
+CREATE TABLE IF NOT EXISTS favorite_links (
+    profile      INTEGER NOT NULL,
+    song         INTEGER NOT NULL,
+    service      TEXT NOT NULL,           -- spotify | apple | ytmusic
+    remote_id    TEXT NOT NULL,           -- Spotify track ID, Apple Music catalog ID, YouTube Music ID
+    added_by_app INTEGER NOT NULL DEFAULT 0,
+    at           REAL,
+    PRIMARY KEY (profile, service, remote_id)
+);
+CREATE INDEX IF NOT EXISTS favorite_links_song ON favorite_links(profile, song);
 
 -- Hits playlists: what the app has looked up about your songs, kept so later builds cost nothing.
 -- MusicBrainz IDs found for songs whose files don't carry them ('' = looked, nothing matched).
@@ -338,15 +349,48 @@ def init(path: Path) -> None:
             c.execute("ALTER TABLE artists ADD COLUMN listeners INTEGER")
         if "owner" not in pl_cols:
             c.execute("ALTER TABLE playlists ADD COLUMN owner INTEGER NOT NULL DEFAULT 1")
-        _add_profile(c, "favorite_pairs", FAVORITE_PAIRS, "spotify_id, apple_id, added_to, at")
+        _move_favorite_pairs(c)
         _add_profile(c, "hit_favorites", HIT_FAVORITES, "song_key")
-        c.execute("CREATE INDEX IF NOT EXISTS favorite_pairs_apple ON favorite_pairs(profile, apple_id)")
         c.execute("INSERT INTO profiles (id, name, admin, folder, created_at) SELECT 1, 'Me', 1, '', ? "
                   "WHERE NOT EXISTS (SELECT 1 FROM profiles)", (time.time(),))
         # A YouTube download runs inside the app, so one in flight when it stopped has to start over.
         c.execute("UPDATE downloads SET state = 'pending' WHERE source = 'youtube' AND state IN ('searching', 'downloading')")
         # A job that was running when the app stopped is not running any more.
         c.execute("UPDATE playlists SET busy = NULL")
+
+
+def _move_favorite_pairs(c) -> None:
+    """Move Spotify and Apple Music pairs from before YouTube Music into favorite_links, then drop the old
+    table. Pairs that share a song on either side become one song. All in one transaction."""
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'favorite_pairs'").fetchone():
+        return
+    _add_profile(c, "favorite_pairs", FAVORITE_PAIRS, "spotify_id, apple_id, added_to, at")
+    rows = c.execute("SELECT profile, spotify_id, apple_id, added_to, at FROM favorite_pairs ORDER BY rowid").fetchall()
+    song = c.execute("SELECT COALESCE(MAX(song), 0) FROM favorite_links").fetchone()[0]
+    of: dict[tuple, int] = {}            # (profile, service, id) -> song
+    members: dict[int, list] = {}
+    out: dict[tuple, tuple] = {}
+    for r in rows:
+        a, b = (r["profile"], "spotify", r["spotify_id"]), (r["profile"], "apple", r["apple_id"])
+        ga, gb = of.get(a), of.get(b)
+        if ga and gb and ga != gb:       # two pairs turn out to be one song
+            for k in members.pop(gb):
+                of[k] = ga
+                members[ga].append(k)
+        g = ga or gb
+        if not g:
+            song += 1
+            g = song
+            members[g] = []
+        for k, service in ((a, "spotify"), (b, "apple")):
+            if k not in of:
+                of[k] = g
+                members[g].append(k)
+            if k not in out or r["added_to"] == service:
+                out[k] = (1 if r["added_to"] == service else 0, r["at"])
+    c.executemany("INSERT OR IGNORE INTO favorite_links (profile, song, service, remote_id, added_by_app, at) "
+                  "VALUES (?, ?, ?, ?, ?, ?)", [(k[0], of[k], k[1], k[2], v[0], v[1]) for k, v in out.items()])
+    c.execute("DROP TABLE favorite_pairs")
 
 
 def _add_profile(c, table: str, create: str, cols: str) -> None:

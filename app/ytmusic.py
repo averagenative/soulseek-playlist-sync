@@ -745,3 +745,27 @@ def _sync_catalog(m: "Mirror", profile: int, key: str, song: dict, label: str) -
         return True
     record(profile, key, "catalog", r["id"])
     return True
+
+
+class Likes(Mirror):
+    """The account's Liked Music, for favorites sync."""
+
+    def liked(self) -> list[dict]:
+        tracks = (call(self.yt.get_liked_songs, limit=None) or {}).get("tracks") or []
+        return [s for s in (track_song(t) for t in tracks if t) if s]
+
+    def like(self, ids: list[str], progress=None) -> set[str]:
+        """Give songs a thumbs up. Returns the ones that took."""
+        done: set[str] = set()
+        for n, vid in enumerate(ids, 1):
+            try:
+                call(self.yt.rate_song, vid, "LIKE")
+                done.add(vid)
+            except SignedOut:
+                raise
+            except YTMusicError as e:
+                log.warning("ytmusic: couldn't like %s: %s", vid, e)
+            if progress and n % 10 == 0:
+                progress(n)
+            time.sleep(PACE)
+        return done

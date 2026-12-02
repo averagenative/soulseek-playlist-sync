@@ -309,6 +309,15 @@ class Client:
                         "preview": ((a.get("previews") or [{}])[0]).get("url"), "url": a.get("url")})
         return out
 
+    def catalog_albums(self, song_ids: list[str]) -> dict[str, str | None]:
+        """Catalog song ID -> the album it's on, 300 songs a request. IDs the catalog no longer has are left out."""
+        out: dict[str, str | None] = {}
+        sf = self.storefront()
+        for i in range(0, len(song_ids), 300):
+            for s in self.get(f"/v1/catalog/{sf}/songs", {"ids": ",".join(song_ids[i:i + 300])}).get("data", []):
+                out[s["id"]] = (s.get("attributes") or {}).get("albumName")
+        return out
+
     def playlist_exists(self, playlist_id: str) -> bool:
         r = self.http.get(f"/v1/me/library/playlists/{playlist_id}")
         return r.status_code == 200
