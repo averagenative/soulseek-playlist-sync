@@ -26,6 +26,7 @@ def cfg(tmp_path, monkeypatch):
     settings.init(base)
     library._artist_cache.clear()
     ytmusic._checked.clear()
+    ytmusic._signed_out.clear()
     return base
 
 
@@ -231,6 +232,7 @@ def test_pages_never_show_the_cookie(cfg, fake, monkeypatch):
         while time.time() < end and not (db.get_kv("library_scan") or "").startswith("done"):
             time.sleep(0.02)
         assert "Connect YouTube Music" in client.get("/ytmusic/connect").text
+        assert 'href="/ytmusic/connect"><span class="dot"></span>Connect YouTube Music' in client.get("/").text   # the nav pill
         r = client.post("/ytmusic/connect", data={"headers": "accept: */*"}, follow_redirects=False)
         assert "error=" in r.headers["location"]
         r = client.post("/ytmusic/connect", data={"headers": CHROME}, follow_redirects=False)
@@ -241,6 +243,11 @@ def test_pages_never_show_the_cookie(cfg, fake, monkeypatch):
             assert secret not in page and "SAPISIDHASH" not in page, url
         prof = client.get("/profiles").text
         assert "as Test Listener" in prof and "brand account" in prof
+        assert 'class="pill ok" title="YouTube Music is connected as Test Listener"' in client.get("/").text
+        fake.signed_in = False
+        assert not ytmusic.check(cfg, force=True) and "Reconnect YouTube Music" in client.get("/partials/nav").text
+        fake.signed_in = True
+        assert ytmusic.check(cfg, force=True) and "Reconnect YouTube Music" not in client.get("/partials/nav").text
         picker = client.get("/ytmusic/playlists").text
         assert "Liked Music" in picker and "Road Trip" in picker
         r = client.post("/playlists", data={"source": "ytmusic", "remote_id": "PL1", "name": "Road Trip"}, follow_redirects=False)

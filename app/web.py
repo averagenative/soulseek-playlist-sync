@@ -222,6 +222,7 @@ def _common() -> dict:
         "spotify_connected": spotify.connected(cfg),
         "youtube_ready": youtube.can_read_playlists(),
         "ytmusic_connected": ytmusic.connected(cfg),
+        "ytmusic_reconnect": ytmusic.needs_reconnect(cfg),
         "ytmusic_account": ytmusic.account(cfg),
         "slskd": worker.status if worker else {},
         "can_turn_on": control.available(cfg),

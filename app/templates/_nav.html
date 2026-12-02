@@ -8,6 +8,13 @@
     {% else %}
       <a class="pill {{ 'warn' if spotify_configured else '' }}" href="/spotify/setup"><span class="dot"></span>Connect Spotify</a>
     {% endif %}
+    {% if ytmusic_reconnect %}
+      <a class="pill bad" href="/ytmusic/connect" title="YouTube Music signed you out. Paste fresh headers."><span class="dot"></span>Reconnect YouTube Music</a>
+    {% elif ytmusic_connected %}
+      <span class="pill ok" title="YouTube Music is connected{{ ' as ' ~ ytmusic_account.name if ytmusic_account.name else '' }}"><span class="dot"></span>YouTube Music</span>
+    {% else %}
+      <a class="pill" href="/ytmusic/connect"><span class="dot"></span>Connect YouTube Music</a>
+    {% endif %}
     {% if slskd.reachable and slskd.connected == false %}
       <span class="pill warn" title="{{ slskd.error or '' }}"><span class="dot"></span>Soulseek offline</span>
     {% elif slskd.reachable %}

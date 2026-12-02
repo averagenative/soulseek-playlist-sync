@@ -30,6 +30,7 @@ CHECK_EVERY = 600                  # seconds a passed sign-in check is trusted
 SONG_TYPES = {"MUSIC_VIDEO_TYPE_ATV", "MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK"}
 
 _checked: dict[tuple, float] = {}
+_signed_out: set[int] = set()      # profiles whose saved sign-in YouTube Music last refused
 
 
 class YTMusicError(Exception):
@@ -183,11 +184,18 @@ def connect(cfg: Config, text: str) -> dict:
                    "connected_at": time.time()}, f)
     os.chmod(cfg.ytmusic_headers_file, 0o600)
     _checked[(cfg.profile, cfg.ytmusic_headers_file.stat().st_mtime)] = time.time()
+    _signed_out.discard(cfg.profile)
     return account(cfg)
 
 
 def disconnect(cfg: Config) -> None:
     cfg.ytmusic_headers_file.unlink(missing_ok=True)
+    _signed_out.discard(cfg.profile)
+
+
+def needs_reconnect(cfg: Config) -> bool:
+    """Whether the last check found the saved sign-in refused. Costs no request, so every page can ask."""
+    return cfg.profile in _signed_out and connected(cfg)
 
 
 def api(cfg: Config):
@@ -210,8 +218,10 @@ def check(cfg: Config, force: bool = False) -> bool:
         _who(api(cfg))
     except SignedOut:
         _checked.pop(key, None)
+        _signed_out.add(cfg.profile)
         return False
     _checked[key] = time.time()
+    _signed_out.discard(cfg.profile)
     return True
 
 
