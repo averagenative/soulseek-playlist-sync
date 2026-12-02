@@ -6,3 +6,4 @@ cryptography==50.0.2
 mutagen==1.48.1
 python-multipart==0.0.33
 pillow==12.3.0
+ytmusicapi==1.12.4

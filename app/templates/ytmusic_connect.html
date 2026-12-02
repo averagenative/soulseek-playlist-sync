@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Connect YouTube Music · Playlist Sync{% endblock %}
+{% block crumb_here %}<span class="sep">/</span><a href="/profiles">Profiles</a><span class="sep">/</span><span class="here">Connect YouTube Music</span>{% endblock %}
+{% block content %}
+<section class="bar">
+  <div>
+    <div class="eyebrow">{{ me.name }}</div>
+    <h1>Connect YouTube Music</h1>
+  </div>
+</section>
+{% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
+{% if ytmusic_connected %}<p class="notice info">Connected{% if ytmusic_account.name %} as {{ ytmusic_account.name }}{% endif %}. Paste new headers to connect again or to use a different account.</p>{% endif %}
+<div class="settings-form">
+<fieldset>
+  <legend>Copy your sign-in from a browser</legend>
+  <p class="small">YouTube Music has no sign-in for apps, so the app uses the one your browser has. Use a browser where you stay signed in:
+    signing out there signs the app out too.</p>
+  <ol class="steps">
+    <li>Open <a href="https://music.youtube.com" target="_blank" rel="noopener">music.youtube.com</a> and sign in with the account you listen with.</li>
+    <li>Press <b>F12</b>, open the <b>Network</b> tab, and type <code>browse</code> in the filter box.</li>
+    <li>Click <b>Library</b> in YouTube Music, then click a <code>browse</code> request in the list whose method is POST.</li>
+    <li>Copy its request headers. In Firefox, right-click the request, then <b>Copy Value</b> &gt; <b>Copy Request Headers</b>.
+      In Chrome, select everything under <b>Request Headers</b> and copy it.</li>
+    <li>Paste them here and click <b>Connect</b>.</li>
+  </ol>
+  <form method="post" action="/ytmusic/connect" class="stack">
+    <label class="field"><span class="label">Request headers</span>
+      <textarea name="headers" rows="8" required autocomplete="off" spellcheck="false" placeholder="accept: */*&#10;cookie: ...&#10;x-goog-authuser: 0"></textarea></label>
+    <div class="actions"><button class="btn primary">Connect</button></div>
+  </form>
+  <p class="notice warn small">These headers are your whole Google sign-in, not only YouTube Music. The app saves them in its data folder, where only
+    the app can read them, and never shows them again. Keep the app on your home network, and click <b>Disconnect</b> on your Profiles page to delete them.</p>
+</fieldset>
+</div>
+{% endblock %}

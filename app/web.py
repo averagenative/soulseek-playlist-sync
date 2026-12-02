@@ -22,7 +22,7 @@ from fastapi.templating import Jinja2Templates
 
 import httpx
 
-from . import apple, art, artists, control, db, export, favorites, hits, library, mirror, profiles, settings, spotify, sync, youtube
+from . import apple, art, artists, control, db, export, favorites, hits, library, mirror, profiles, settings, spotify, sync, youtube, ytmusic
 from .match import norm, primary_artist
 from .sources import musicbrainz
 from .config import Config, load
@@ -221,6 +221,8 @@ def _common() -> dict:
         "spotify_configured": spotify.configured(cfg),
         "spotify_connected": spotify.connected(cfg),
         "youtube_ready": youtube.can_read_playlists(),
+        "ytmusic_connected": ytmusic.connected(cfg),
+        "ytmusic_account": ytmusic.account(cfg),
         "slskd": worker.status if worker else {},
         "can_turn_on": control.available(cfg),
         "library": library.stats(),
@@ -639,6 +641,40 @@ def youtube_add(link: str = Form("")):
     return _back(f"/playlists/{pid}")
 
 
+# ------------------------------------------------------------------ YouTube Music
+
+@app.get("/ytmusic/connect", response_class=HTMLResponse)
+def ytmusic_connect_page(request: Request, error: str | None = None):
+    return templates.TemplateResponse(request, "ytmusic_connect.html", {**_common(), "error": error})
+
+
+@app.post("/ytmusic/connect")
+def ytmusic_connect(headers: str = Form("")):
+    try:
+        ytmusic.connect(C(), headers)
+    except ytmusic.YTMusicError as e:
+        return _back(f"/ytmusic/connect?error={quote(str(e))}")
+    return _back("/profiles?saved=ytmusic")
+
+
+@app.post("/ytmusic/disconnect")
+def ytmusic_disconnect():
+    ytmusic.disconnect(C())
+    return _back("/profiles")
+
+
+@app.get("/ytmusic/playlists", response_class=HTMLResponse)
+def ytmusic_playlists(request: Request):
+    try:
+        with ytmusic.Client(C()) as api:
+            remote = api.playlists()
+    except ytmusic.SignedOut:
+        return _back("/ytmusic/connect?error=" + quote(ytmusic.SIGNED_OUT if ytmusic.connected(C()) else ""))
+    except ytmusic.YTMusicError as e:
+        return _back(f"/ytmusic/connect?error={quote(str(e))}")
+    return _pick(request, "ytmusic", remote)
+
+
 # ------------------------------------------------------------------ favorites
 
 def _favorites_ctx() -> dict:
@@ -695,7 +731,7 @@ def _playlist(pid: str, write: bool = False):
 
 @app.post("/playlists")
 def add_playlist(source: str = Form(...), remote_id: str = Form(...), name: str = Form(...)):
-    if source not in ("apple", "spotify"):
+    if source not in ("apple", "spotify", "ytmusic"):
         raise HTTPException(400)
     pid = sync.add_playlist(C(), source, remote_id, name)
     sync.run_job(pid, "Checking", sync.preview, C(), pid)

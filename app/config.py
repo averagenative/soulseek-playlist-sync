@@ -61,6 +61,7 @@ class Config:
     discogs_token: str | None = None      # optional: a higher Discogs rate limit
     theaudiodb_api_key: str | None = None   # optional: TheAudioDB bios (the free key gives images only)
     suggestions_dir: str = "Suggestions"  # under MUSIC_ROOT: the Suggestions playlists
+    ytmusic_dir: str = "YouTubeMusic"     # under MUSIC_ROOT: playlists from a connected YouTube Music account
     profile: int = 1                      # whose Apple Music and Spotify connections to use
 
     def for_profile(self, profile: int) -> "Config":
@@ -82,7 +83,7 @@ class Config:
 
     def source_dir(self, source: str) -> str:
         return {"apple": self.apple_dir, "spotify": self.spotify_dir, "local": self.local_dir,
-                "youtube": self.youtube_dir, "suggested": self.suggestions_dir}[source]
+                "youtube": self.youtube_dir, "suggested": self.suggestions_dir, "ytmusic": self.ytmusic_dir}[source]
 
     @property
     def spotify_token_file(self) -> Path:
@@ -91,6 +92,11 @@ class Config:
     @property
     def apple_user_token_file(self) -> Path:
         return self.profile_dir / "apple-music-user-token"
+
+    @property
+    def ytmusic_headers_file(self) -> Path:
+        """The profile's YouTube Music sign-in: browser headers with the whole Google session cookie."""
+        return self.profile_dir / "ytmusic-headers.json"
 
     @property
     def db_path(self) -> Path:
@@ -141,4 +147,5 @@ def load() -> Config:
         discogs_token=_secret("DISCOGS_TOKEN"),
         theaudiodb_api_key=_secret("THEAUDIODB_API_KEY"),
         suggestions_dir=_env("SUGGESTIONS_DIR", "Suggestions"),
+        ytmusic_dir=_env("YTMUSIC_DIR", "YouTubeMusic"),
     )

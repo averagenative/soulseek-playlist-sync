@@ -1,20 +1,20 @@
 ## 1. Sign-in and client
 
-- [ ] 1.1 Add `ytmusicapi` (pinned to a minor version) to `requirements.txt`, and `YTMUSIC_DIR` and the per-profile `ytmusic_headers_file` to `app/config.py`, `.env.example`, and the Settings page
-- [ ] 1.2 `app/ytmusic.py`: `parse_headers(text)` for "name: value" lines and Chrome's name-then-value lines, skipping pseudo-headers; keep `cookie`, `authorization`, `x-goog-authuser`, `x-goog-pageid`, and `user-agent`; require `__Secure-3PAPISID`
-- [ ] 1.3 `connect(cfg, text)`: parse, call `get_account_info()`, and only then write the file with mode 600; `disconnect(cfg)`; `connected(cfg)`; `is_brand(cfg)`
-- [ ] 1.4 One wrapper for every call that maps `ytmusicapi` and `requests` errors to `SignedOut`, `Temporary`, and `Refused`, with a new client per job
-- [ ] 1.5 `check(cfg)`, cached for 10 minutes, and the "signed you out" path for jobs
-- [ ] 1.6 Connect page with copy steps for Chrome and Firefox, the paste box, and the account name shown after connecting; YouTube Music rows on the Profiles page and the nav pill; delete the file in `profiles.remove()`
-- [ ] 1.7 Tests: both header layouts (from sanitized fixtures of the spike's shapes), a paste without a cookie, a refused sign-in, file mode, disconnect, profile removal, and that the cookie never appears in a rendered page
+- [x] 1.1 Add `ytmusicapi` (pinned to a minor version) to `requirements.txt`, and `YTMUSIC_DIR` and the per-profile `ytmusic_headers_file` to `app/config.py`, `.env.example`, and the Settings page
+- [x] 1.2 `app/ytmusic.py`: `parse_headers(text)` for "name: value" lines and Chrome's name-then-value lines, skipping pseudo-headers; keep `cookie`, `authorization`, `x-goog-authuser`, `x-goog-pageid`, and `user-agent`; require `__Secure-3PAPISID`
+- [x] 1.3 `connect(cfg, text)`: parse, call `get_account_info()`, and only then write the file with mode 600; `disconnect(cfg)`; `connected(cfg)`; `is_brand(cfg)`
+- [x] 1.4 One wrapper for every call that maps `ytmusicapi` and `requests` errors to `SignedOut`, `Temporary`, and `Refused`, with a new client per job
+- [x] 1.5 `check(cfg)`, cached for 10 minutes, and the "signed you out" path for jobs
+- [x] 1.6 Connect page with copy steps for Chrome and Firefox, the paste box, and the account name shown after connecting; YouTube Music rows on the Profiles page and the nav pill; delete the file in `profiles.remove()`
+- [x] 1.7 Tests: both header layouts (from sanitized fixtures of the spike's shapes), a paste without a cookie, a refused sign-in, file mode, disconnect, profile removal, and that the cookie never appears in a rendered page
 
 ## 2. Reading the account
 
-- [ ] 2.1 `Client.playlists()`: Liked Music, the library songs, and each playlist with its song count
-- [ ] 2.2 `Client.playlist_tracks(id)` and `playlist_name(id)`: every song with `limit=None`, in the `youtube:` song shape from `app/youtube.py`, skipping non-song entries and counting them
-- [ ] 2.3 Add the `ytmusic` source to `sync.SOURCES`, `sync._client`, `add_playlist`, `Config.source_dir`, and the picker page and route
-- [ ] 2.4 Raise `sync.NotConnected` with the profile's name when the owner isn't connected or is signed out
-- [ ] 2.5 Tests with a fake client: the picker, tracking Liked Music, skipped episodes, shared identity with a `youtube` source song, and a signed-out fetch that keeps the playlist's songs
+- [x] 2.1 `Client.playlists()`: Liked Music, the library songs, and each playlist with its song count
+- [x] 2.2 `Client.playlist_tracks(id)` and `playlist_name(id)`: every song with `limit=None`, in the `youtube:` song shape from `app/youtube.py`, skipping non-song entries and counting them
+- [x] 2.3 Add the `ytmusic` source to `sync.SOURCES`, `sync._client`, `add_playlist`, `Config.source_dir`, and the picker page and route
+- [x] 2.4 Raise `sync.NotConnected` with the profile's name when the owner isn't connected or is signed out
+- [x] 2.5 Tests with a fake client: the picker, tracking Liked Music, skipped episodes, shared identity with a `youtube` source song, and a signed-out fetch that keeps the playlist's songs
 
 ## 3. Matching
 

@@ -148,7 +148,7 @@ def remove(cfg: Config, pid: int) -> None:
     for playlist_id in owned:
         sync.remove_playlist(playlist_id)
     pcfg = cfg.for_profile(pid)
-    for f in (pcfg.spotify_token_file, pcfg.apple_user_token_file):
+    for f in (pcfg.spotify_token_file, pcfg.apple_user_token_file, pcfg.ytmusic_headers_file):
         f.unlink(missing_ok=True)
     if pcfg.profile_dir != cfg.data_dir:
         shutil.rmtree(pcfg.profile_dir, ignore_errors=True)

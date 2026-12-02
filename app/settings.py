@@ -12,6 +12,7 @@ EDITABLE = {
     "apple_dir": (str, "Apple Music folder", "Under the music root. New Apple Music playlists get a folder in here."),
     "spotify_dir": (str, "Spotify folder", "Under the music root. New Spotify playlists get a folder in here."),
     "youtube_dir": (str, "YouTube folder", "Under the music root. New YouTube playlists get a folder in here."),
+    "ytmusic_dir": (str, "YouTube Music folder", "Under the music root. Playlists from your YouTube Music account get a folder in here."),
     "local_dir": (str, "My music folder", "Under the music root. Playlists you make on the My music page get a folder in here."),
     "suggestions_dir": (str, "Suggestions folder", "Under the music root. Playlists from Get their hits on the Suggestions page get a folder in here."),
     "default_numbering": (bool, "Number files in playlist order", "Default for new playlists."),

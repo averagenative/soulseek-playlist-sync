@@ -12,7 +12,7 @@
     <form method="post" action="/signout" class="inline"><button class="btn">Sign out</button></form>
   </div>
 </section>
-{% if saved %}<p class="notice ok" role="status">{{ {'me': 'Saved.', 'added': 'Profile added. It can sign in now.',
+{% if saved %}<p class="notice ok" role="status">{{ {'me': 'Saved.', 'ytmusic': 'YouTube Music is connected.', 'added': 'Profile added. It can sign in now.',
   'edited': 'Saved.', 'cleared': 'Password cleared. The profile opens with a click until it sets a new one.',
   'removed': 'Profile removed. Its playlist folders are still on disk.'}.get(saved, 'Saved.') }}</p>{% endif %}
 {% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
@@ -63,6 +63,15 @@
         Spotify developer app. Ask the person who set up Spotify.</span>{% endif %}
     {% elif is_admin %}<a class="btn small primary" href="/spotify/setup">Set up Spotify</a>
     {% else %}<span class="muted small">Spotify isn't set up yet. An admin sets it up once for everyone.</span>{% endif %}
+  </div>
+  <div class="conn">
+    <b>YouTube Music</b>
+    {% if ytmusic_connected %}<span class="badge synced">Connected</span>
+      {% if ytmusic_account.name %}<span class="muted small">as {{ ytmusic_account.name }}</span>{% endif %}
+      <a class="btn small" href="/ytmusic/connect">Reconnect</a>
+      <form method="post" action="/ytmusic/disconnect" class="inline"><button class="btn small">Disconnect</button></form>
+      {% if ytmusic_account.brand %}<span class="muted small">This is a brand account. Google doesn't allow music uploads on those.</span>{% endif %}
+    {% else %}<a class="btn small primary" href="/ytmusic/connect">Connect</a>{% endif %}
   </div>
 </fieldset>
 

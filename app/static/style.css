@@ -186,7 +186,7 @@ main.narrow { max-width: 560px; }
 .source.apple::before { background: var(--apple); }
 .source.spotify::before { background: var(--spotify); }
 .source.local::before { background: var(--accent); }
-.source.youtube::before { background: var(--yt); }
+.source.youtube::before, .source.ytmusic::before { background: var(--yt); }
 
 /* progress */
 .segbar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--dim-bg); }

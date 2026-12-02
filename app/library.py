@@ -250,7 +250,7 @@ def folder_label(cfg: Config, path: str) -> str | None:
     parts = path[len(prefix):].split(os.sep)
     if len(parts) < 2:
         return None
-    if parts[0] in (cfg.apple_dir, cfg.spotify_dir, cfg.local_dir, cfg.suggestions_dir) and len(parts) >= 3:
+    if parts[0] in (cfg.apple_dir, cfg.spotify_dir, cfg.local_dir, cfg.suggestions_dir, cfg.ytmusic_dir) and len(parts) >= 3:
         return f"{parts[0]}/{parts[1]}"
     return parts[0]
 
@@ -262,7 +262,7 @@ def folder_path(cfg: Config, label: str) -> Path:
 def folders(cfg: Config) -> list[tuple[str, int]]:
     """(folder, number of files) for the folder filter."""
     stamp = (db.get_kv("library_scanned_at"), stats()["files"], cfg.music_root, cfg.apple_dir, cfg.spotify_dir,
-             cfg.local_dir, cfg.suggestions_dir)
+             cfg.local_dir, cfg.suggestions_dir, cfg.ytmusic_dir)
     if _folder_cache.get("stamp") != stamp:
         with db.connect() as c:
             counts = Counter(folder_label(cfg, r[0]) for r in c.execute("SELECT path FROM library"))

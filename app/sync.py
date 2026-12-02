@@ -8,12 +8,12 @@ import threading
 import time
 from pathlib import Path
 
-from . import apple, db, hits, library, profiles, spotify, youtube
+from . import apple, db, hits, library, profiles, spotify, youtube, ytmusic
 from .config import Config
 from .folders import place, rename_all, safe_name, song_file_name, write_m3u
 
 SOURCES = {"apple": "Apple Music", "spotify": "Spotify", "youtube": "YouTube", "local": "My music",
-           "suggested": "Suggestions"}
+           "suggested": "Suggestions", "ytmusic": "YouTube Music"}
 ALL_SUGGESTIONS = "suggestions"      # remote ID of the playlist with every suggested artist's songs
 
 log = logging.getLogger(__name__)
@@ -46,6 +46,8 @@ def m3u_path(cfg: Config, p) -> Path:
 def _client(cfg: Config, source: str):
     if source == "youtube":
         return youtube.Playlists(cfg)
+    if source == "ytmusic":
+        return ytmusic.Client(cfg)
     return apple.Client(cfg) if source == "apple" else spotify.Client(cfg)
 
 
@@ -97,7 +99,7 @@ def run_job(pid: str, label: str, fn, *args) -> bool:
 # ------------------------------------------------------------------ add / fetch
 
 def add_playlist(cfg: Config, source: str, remote_id: str, name: str) -> str:
-    if source not in ("apple", "spotify", "youtube"):
+    if source not in ("apple", "spotify", "youtube", "ytmusic"):
         raise ValueError(f"unknown source {source!r}")
     # The first profile keeps the IDs from before profiles. Anyone else's carry their profile, so two
     # people can each add their own Liked Songs, or the same shared playlist.
@@ -159,6 +161,10 @@ def fetch(cfg: Config, pid: str) -> None:
         if p["source"] == "apple" and not apple.user_token(cfg) or p["source"] == "spotify" and not spotify.connected(cfg):
             raise NotConnected(f"{SOURCES[p['source']]} isn't connected for {profiles.name_of(p['owner'])}") from e
         raise
+    except ytmusic.SignedOut as e:
+        who = profiles.name_of(p["owner"])
+        raise NotConnected(f"YouTube Music signed {who} out. {who} needs to paste fresh headers on their Profiles page."
+                           if ytmusic.connected(cfg) else f"YouTube Music isn't connected for {who}") from e
     _replace_entries(pid, tracks)
     if name != p["name"] and not p["own_name"]:
         _rename_playlist(cfg, p, name)
