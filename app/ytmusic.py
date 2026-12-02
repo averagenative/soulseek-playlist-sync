@@ -733,14 +733,19 @@ def sync_library(cfg: Config) -> None:
     todo = _sync_todo(songs, recorded(me), o["mode"])
     # Progress counts every song in the chosen folders, so it reads the same after a restart.
     done = len(songs) - len(todo)
+    changed = False
     _set_sync_status(me, state="running", started=time.time(), finished=None, error=None, note=None, done=done,
                      total=len(songs), step="Starting")
     try:
         with Mirror(cfg) as m:
             for key in todo:
-                if sync_options(me)["paused"] or not sync_options(me)["on"]:
+                now = sync_options(me)
+                if now["paused"] or not now["on"]:
                     _set_sync_status(me, state="paused", finished=time.time(), step=None, done=done)
                     return
+                if (now["folders"], now["mode"]) != (o["folders"], o["mode"]):
+                    changed = True              # the folders or the mode changed: start over with the new choices
+                    break
                 s = songs[key]
                 _set_sync_status(me, done=done)
                 song = {"key": key, "title": s["title"], "artist": s["artist"], "album": s["album"], "content_rating": "unknown",
@@ -764,6 +769,8 @@ def sync_library(cfg: Config) -> None:
                     if m.upload_stopped:
                         record(me, key, "failed", detail="Not in YouTube Music's catalog, and uploads aren't available")
                 done += 1
+            if changed:
+                return sync_library(cfg)
             _set_sync_status(me, state="stopped" if m.upload_stopped and o["mode"] == "upload" else "done",
                              finished=time.time(), step=None, done=done,
                              note=("Uploads stopped: " + m.upload_stopped) if m.upload_stopped else None)

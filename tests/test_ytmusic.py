@@ -613,3 +613,24 @@ def test_the_bell_lists_running_jobs_and_problems(cfg, fake, monkeypatch):
         monkeypatch.setattr(ytmusic, "sync_running", lambda profile: False)
         ytmusic._set_sync_status(1, state="failed", error="YouTube Music signed you out.")
         assert "The YouTube Music sync stopped" in client.get("/partials/nav").text
+
+
+def test_changing_folders_during_a_sync_takes_effect_at_once(cfg, fake, fast_uploads, monkeypatch):
+    setup_sync(cfg, "upload")
+    rows = []
+    for t in ("Other One", "Other Two"):
+        p = cfg.music_root / "Random" / f"{t}.mp3"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"xxx")
+        rows.append({"path": str(p), "size": 3, "mtime": 1.0, "artist": "Rjd2", "title": t, "duration": 200.0})
+    library._write(rows)
+    real = fake.upload_song
+
+    def upload(path):
+        # You tick another folder and click Save while the first song is uploading.
+        ytmusic.save_sync_options(1, folders=["Mixes", "Random"])
+        return real(path)
+    monkeypatch.setattr(fake, "upload_song", upload)
+    ytmusic.sync_library(cfg)
+    assert {"Other One", "Other Two"} <= set(hows(cfg)) and len(hows(cfg)) == 5
+    assert (ytmusic.sync_status(1)["done"], ytmusic.sync_status(1)["total"]) == (5, 5)

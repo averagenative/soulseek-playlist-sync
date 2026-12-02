@@ -389,8 +389,12 @@ input[type=search]:focus { outline: none; border-color: var(--accent);
 .chip:hover { text-decoration: none; border-color: var(--accent); }
 .chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .chip:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
-.chip.on { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border-color: var(--accent); }
-.chip.on::before { content: "\2713"; font-weight: 700; color: var(--accent); }
+.chip.on, .chip.pick:has(input:checked) { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border-color: var(--accent); }
+.chip.on::before, .chip.pick:has(input:checked)::before { content: "\2713"; font-weight: 700; color: var(--accent); }
+/* .pick chips show what's ticked right now, before the form is saved */
+.chip.pick { cursor: pointer; user-select: none; }
+.unsaved { display: none; }
+form.changed .unsaved { display: inline; color: var(--warn); font-weight: 600; }
 a.chip.on::before { content: none; }
 .make-panel .actions input[type=text] { min-width: 0; flex: 1 1 180px; }
 th.pick, td.pick { width: 34px; padding-right: 0; }
