@@ -64,5 +64,5 @@
 
 - [x] 8.1 README: connect YouTube Music (with the session-cookie warning), track its playlists, copy to it, uploads and their limits, favorites, and the new settings
 - [x] 8.2 `docs/design.md`: the module, the sign-in file, matching, playlist writes, uploads, and `favorite_links`
-- [ ] 8.3 Check the pages in a running instance with screenshots at desktop and phone widths, and run one real copy and one real upload on the user's account
+- [x] 8.3 Check the pages in a running instance with screenshots at desktop and phone widths, and run one real copy and one real upload on the user's account
 - [ ] 8.4 Commit, push, publish the image, and deploy, after asking; before deploying, run the `favorite_pairs` migration on a copy of the live database
