@@ -155,6 +155,7 @@ def remove(cfg: Config, pid: int) -> None:
     with db.connect() as c:
         c.execute("DELETE FROM favorite_pairs WHERE profile = ?", (pid,))
         c.execute("DELETE FROM hit_favorites WHERE profile = ?", (pid,))
+        c.execute("DELETE FROM ytmusic_library WHERE profile = ?", (pid,))
         for key in favorites.kv_keys(pid) + [f"spotify_pkce:{pid}", f"apple_connect_nonce:{pid}"]:
             c.execute("DELETE FROM kv WHERE key = ?", (key,))
         c.execute("DELETE FROM profiles WHERE id = ?", (pid,))

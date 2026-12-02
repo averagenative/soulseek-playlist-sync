@@ -537,3 +537,6 @@ ol.suggestions { list-style: none; margin: 0; padding: 0; display: flex; flex-di
   ul.albums { grid-template-columns: 1fr; }
 }
 .more-people > summary { color: var(--accent); font-weight: 600; margin: 4px 0; }
+.copy-form { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; margin: 0; }
+.stack.flat { padding: 0; margin: 0; border: 0; box-shadow: none; background: none; }
+.check > span { flex: 1; }

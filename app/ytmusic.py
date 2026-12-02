@@ -12,8 +12,10 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 
+from . import db
 from .config import Config
 
 log = logging.getLogger(__name__)
@@ -120,6 +122,14 @@ def _api(headers: dict):
     from ytmusicapi import YTMusic
     full = {**headers, "origin": ORIGIN, "x-origin": ORIGIN, "content-type": "application/json", "accept": "*/*"}
     return YTMusic(json.dumps(full))
+
+
+def _search_api():
+    """A client with no sign-in, for searching. Signed-in search is ranked by the account's taste and often
+    leaves the exact song out: on 2026-12-02 the same four queries found the song first signed out, and not
+    at all signed in. So the app searches signed out and uses the sign-in only to act."""
+    from ytmusicapi import YTMusic
+    return YTMusic()
 
 
 def call(fn, *args, **kw):
@@ -287,3 +297,451 @@ class Client:
             # An empty answer can be a dead sign-in rather than an empty playlist.
             require(self.cfg)
         return [s for s in songs if s]
+
+
+# ------------------------------------------------------------------ matching and copies
+
+PACE = 0.4                         # seconds between searches; the spike ran 250 at this pace with no refusals
+ADD_BATCH = 100
+SETTLE = 2.0                       # seconds before reading a playlist back after changing it
+
+
+def _result(r: dict) -> dict:
+    """A search result in the shape the copy pages use for every service."""
+    secs = r.get("duration_seconds")
+    return {"id": r.get("videoId"), "title": r.get("title"),
+            "artist": ", ".join(a.get("name") for a in r.get("artists") or [] if a.get("name")),
+            "album": (r.get("album") or {}).get("name") if isinstance(r.get("album"), dict) else None,
+            "duration_ms": int(secs * 1000) if secs else None, "explicit": bool(r.get("isExplicit")),
+            "art": _thumb(r), "preview": None, "url": f"https://music.youtube.com/watch?v={r.get('videoId')}"}
+
+
+UPLOAD_TYPES = (".mp3", ".m4a", ".flac", ".ogg", ".wma")
+UPLOAD_MAX = 300 * 1024 * 1024
+UPLOAD_WAIT = 120                  # seconds to wait for an uploaded song to show up in the account
+UPLOAD_POLL = 5
+RETRY_FAILED = 30 * 86400          # a song that couldn't be added is tried again after this
+FIRST_UPLOAD = ("If this account has never uploaded music, upload one song at music.youtube.com first "
+                "(your picture, then Upload music) to accept Google's upload policy, then try again.")
+NO_BRAND_UPLOADS = "Google doesn't allow music uploads on this kind of account (a brand account)."
+
+
+def recorded(profile: int) -> dict[str, dict]:
+    """What the profile's account already has of the local library, by song key."""
+    with db.connect() as c:
+        return {r["song_key"]: dict(r) for r in c.execute("SELECT * FROM ytmusic_library WHERE profile = ?", (profile,))}
+
+
+def record(profile: int, key: str, how: str, remote_id: str | None = None, detail: str | None = None) -> None:
+    with db.connect() as c:
+        c.execute("INSERT OR REPLACE INTO ytmusic_library (profile, song_key, how, remote_id, at, detail) "
+                  "VALUES (?, ?, ?, ?, ?, ?)", (profile, key, how, remote_id, time.time(), detail))
+
+
+def upload_problem(path) -> str | None:
+    """Why a file can't be uploaded, or None when it can."""
+    from pathlib import Path
+    if not path or not Path(path).is_file():
+        return "The file isn't on disk"
+    p = Path(path)
+    if p.suffix.lower() not in UPLOAD_TYPES:
+        return f"YouTube Music doesn't take {p.suffix.lower() or 'this kind of'} files"
+    if p.stat().st_size >= UPLOAD_MAX:
+        return "The file is over 300 MB"
+    return None
+
+
+class Mirror:
+    """The profile's YouTube Music account as somewhere to copy a playlist to: the calls app/mirror.py makes
+    on Apple Music, for YouTube Music. Copies are private playlists."""
+
+    def __init__(self, cfg: Config):
+        self.cfg = cfg
+        self.refused: list[str] = []         # songs YouTube Music wouldn't take in the last add
+        self.upload_stopped: str | None = None   # why uploads stopped for this run, when they did
+        self.uploaded = 0
+        self._last = 0.0
+        self._ups: list[dict] | None = None
+
+    def __enter__(self):
+        require(self.cfg)
+        self.yt = api(self.cfg)
+        self.anon = _search_api()
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def search_songs(self, term: str, limit: int = 15) -> list[dict]:
+        wait = self._last + PACE - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        self._last = time.monotonic()
+        found = call(self.anon.search, term, filter="songs", limit=limit) or []
+        return [_result(r) for r in found if r.get("videoId")]
+
+    def find(self, song: dict) -> dict | None:
+        """The catalog song that is this song: same title, a matching artist, and a length within 5 seconds
+        (a little more for your own files, which are often older rips). Of several, the one on the song's
+        own album, then on a regular release, before one on a compilation. Searched by artist and title, then by
+        title alone, which finds a song the catalog credits under another form of the artist's name."""
+        from .match import album_rank, artist_matches, core_title, search_artist, title_matches
+        title = core_title(song.get("title"))
+        if not title:
+            return None
+        want = (song.get("duration_ms") or 0) / 1000
+        slack = max(10, want * 0.03) if (song.get("key") or "").startswith("local:") else 5
+        want_explicit = song.get("content_rating") in ("explicit", "unknown")
+        for term in dict.fromkeys((f"{search_artist(song.get('artist'))} {title}".strip(), title)):
+            ok = [r for r in self.search_songs(term)
+                  if title_matches(song.get("title"), r["title"]) and artist_matches(song.get("artist"), r["artist"])
+                  and (not want or not r["duration_ms"] or abs(r["duration_ms"] / 1000 - want) <= slack)]
+            if ok:
+                # The song's own album first, then a regular release, and a compilation last.
+                ok.sort(key=lambda r: (r["explicit"] != want_explicit, album_rank(song.get("album"), r["album"]),
+                                       abs((r["duration_ms"] or 0) / 1000 - want) if want and r["duration_ms"] else 0))
+                return ok[0]
+        return None
+
+    def find_song(self, song: dict) -> str | None:
+        """The YouTube Music ID to use for a song. A song that came from YouTube is itself."""
+        key = song.get("key") or ""
+        if key.startswith("youtube:"):
+            return key[8:]
+        r = self.find(song)
+        return r["id"] if r else None
+
+    def _tracks(self, playlist_id: str) -> list[dict]:
+        return (call(self.yt.get_playlist, playlist_id, limit=None) or {}).get("tracks") or []
+
+    def playlist_exists(self, playlist_id: str) -> bool:
+        try:
+            call(self.yt.get_playlist, playlist_id, limit=1)
+            return True
+        except SignedOut:
+            raise
+        except YTMusicError:
+            return False
+
+    def playlist_song_ids(self, playlist_id: str) -> set[str]:
+        return {t["videoId"] for t in self._tracks(playlist_id) if t.get("videoId")}
+
+    def create_playlist(self, name: str, description: str, ids: list[str]) -> str:
+        title = re.sub(r"[<>]", "", name).strip() or "Playlist"          # YouTube Music refuses angle brackets
+        made = call(self.yt.create_playlist, title, description, privacy_status="PRIVATE")
+        if not isinstance(made, str):
+            raise Refused("YouTube Music didn't create the playlist.")
+        self.add_tracks(made, ids, have=set())
+        return made
+
+    def _add(self, playlist_id: str, ids: list[str]) -> bool:
+        r = call(self.yt.add_playlist_items, playlist_id, ids, duplicates=True)
+        return isinstance(r, dict) and r.get("status") == "STATUS_SUCCEEDED"
+
+    def add_tracks(self, playlist_id: str, ids: list[str], have: set[str] | None = None) -> list[str]:
+        """Add songs the playlist doesn't have. One song the service won't take fails a whole request, so a
+        refused batch is sent again one song at a time. Returns what was added; the rest are in .refused."""
+        have = self.playlist_song_ids(playlist_id) if have is None else have
+        todo = [i for i in dict.fromkeys(ids) if i and i not in have]
+        added, self.refused = [], []
+        for i in range(0, len(todo), ADD_BATCH):
+            batch = todo[i:i + ADD_BATCH]
+            if self._add(playlist_id, batch):
+                added += batch
+                continue
+            for one in batch if len(batch) > 1 else []:
+                (added if self._add(playlist_id, [one]) else self.refused).append(one)
+            if len(batch) == 1:
+                self.refused.append(batch[0])
+        return added
+
+    def remove_tracks(self, playlist_id: str, ids: set[str]) -> set[str]:
+        """Take songs out of a playlist. Returns the ones still there after checking again: a removal can
+        report success and not happen."""
+        gone = [t for t in self._tracks(playlist_id) if t.get("videoId") in ids and t.get("setVideoId")]
+        if not gone:
+            return set()
+        call(self.yt.remove_playlist_items, playlist_id, gone)
+        time.sleep(SETTLE)
+        return {t["videoId"] for t in self._tracks(playlist_id) if t.get("videoId") in ids}
+
+    def add_to_library(self, video_id: str) -> bool:
+        """Save a catalog song to the account's library. False when it was there already. The token that
+        saves a song comes from the song's own page, read with the sign-in."""
+        tracks = (call(self.yt.get_watch_playlist, video_id, limit=1) or {}).get("tracks") or []
+        t = next((x for x in tracks if x.get("videoId") == video_id), None)
+        if t is None:
+            raise Refused("YouTube Music didn't show this song to the account")
+        if t.get("inLibrary"):
+            return False
+        token = (t.get("feedbackTokens") or {}).get("add")
+        if not token:
+            raise Refused("YouTube Music didn't offer to save this song to the library")
+        r = call(self.yt.edit_song_library_status, [token]) or {}
+        if not any(f.get("isProcessed") for f in r.get("feedbackResponses") or []):
+            raise Refused("YouTube Music didn't save the song to the library")
+        return True
+
+    # ------------------------------------------------------------- uploads
+
+    def _uploads(self, fresh: bool = False) -> list[dict]:
+        if self._ups is None or fresh:
+            self._ups = call(self.yt.get_library_upload_songs, limit=None) or []
+        return self._ups
+
+    def find_upload(self, song: dict) -> str | None:
+        """An upload already in the account that is this song, so no file goes up twice."""
+        from .match import artist_matches, title_matches
+        want = (song.get("duration_ms") or 0) / 1000
+        for u in self._uploads():
+            names = ", ".join(a.get("name") for a in u.get("artists") or [] if a.get("name"))
+            secs = _seconds(u.get("duration"))
+            if u.get("videoId") and title_matches(song.get("title"), u.get("title")) \
+                    and (not names or artist_matches(song.get("artist"), names)) \
+                    and (not want or not secs or abs(secs - want) <= 5):
+                return u["videoId"]
+        return None
+
+    def upload(self, path, song: dict) -> str:
+        """Upload one file and wait until it's in the account. Returns its YouTube Music ID."""
+        before = {u.get("videoId") for u in self._uploads(fresh=True)}
+        r = call(self.yt.upload_song, str(path))
+        if str(r) != "STATUS_SUCCEEDED" and getattr(r, "value", None) != "STATUS_SUCCEEDED":
+            code = getattr(r, "status_code", "no answer")
+            raise Refused(f"YouTube Music refused the upload ({code}). " + ("" if before - {None} else FIRST_UPLOAD))
+        end = time.monotonic() + UPLOAD_WAIT
+        while time.monotonic() < end:
+            time.sleep(UPLOAD_POLL)
+            new = [u for u in self._uploads(fresh=True) if u.get("videoId") and u["videoId"] not in before]
+            if len(new) == 1:
+                return new[0]["videoId"]
+            found = self.find_upload(song)
+            if found and found not in before:
+                return found
+        raise Temporary("The file was uploaded, but YouTube Music hasn't finished processing it. "
+                        "The next update picks it up.")
+
+    def upload_for(self, key: str, song: dict, path) -> str | None:
+        """The YouTube Music ID of this song's upload, uploading its file when the account doesn't have it.
+        None when it can't be uploaded; why is recorded for the page. Each file goes up once per account."""
+        profile = self.cfg.profile
+        rec = recorded(profile).get(key)
+        if rec and rec["how"] == "upload" and rec["remote_id"]:
+            return rec["remote_id"]
+        if rec and rec["how"] == "failed" and time.time() - rec["at"] < RETRY_FAILED and "processing" not in (rec["detail"] or ""):
+            return None
+        if is_brand(self.cfg):
+            self.upload_stopped = NO_BRAND_UPLOADS
+            return None
+        problem = upload_problem(path)
+        if problem:
+            record(profile, key, "failed", detail=problem)
+            return None
+        try:
+            vid = self.find_upload(song) or self.upload(path, song)
+        except SignedOut:
+            raise
+        except Refused as e:
+            if not self.uploaded:
+                self.upload_stopped = str(e)         # nothing has gone up: the account can't upload right now
+            else:
+                record(profile, key, "failed", detail=str(e)[:200])
+            return None
+        except YTMusicError as e:
+            record(profile, key, "failed", detail=str(e)[:200])
+            return None
+        record(profile, key, "upload", vid)
+        self.uploaded += 1
+        return vid
+
+
+def _seconds(text) -> float | None:
+    """'3:33' -> 213."""
+    try:
+        parts = [int(x) for x in str(text).split(":")]
+    except (TypeError, ValueError):
+        return None
+    return sum(v * 60 ** i for i, v in enumerate(reversed(parts))) if parts else None
+
+
+# ------------------------------------------------------------------ library sync
+
+
+MODES = {"catalog": "Catalog first", "upload": "Upload everything"}
+_sync_locks: dict[int, threading.Lock] = {}
+
+
+def sync_options(profile: int) -> dict:
+    """{"on", "mode", "folders", "paused"}: whether and how the profile's local music goes to its library."""
+    try:
+        o = json.loads(db.get_kv(f"ytmusic_sync:{profile}") or "{}")
+    except ValueError:
+        o = {}
+    return {"on": bool(o.get("on")), "mode": o.get("mode") if o.get("mode") in MODES else "catalog",
+            "folders": [f for f in o.get("folders") or [] if isinstance(f, str)], "paused": bool(o.get("paused"))}
+
+
+def save_sync_options(profile: int, **changes) -> dict:
+    o = {**sync_options(profile), **changes}
+    db.set_kv(f"ytmusic_sync:{profile}", json.dumps(o))
+    return sync_options(profile)
+
+
+def sync_status(profile: int) -> dict:
+    try:
+        return json.loads(db.get_kv(f"ytmusic_sync_status:{profile}") or "{}")
+    except ValueError:
+        return {}
+
+
+def _set_sync_status(profile: int, **kw) -> None:
+    s = sync_status(profile)
+    s.update(kw)
+    db.set_kv(f"ytmusic_sync_status:{profile}", json.dumps(s))
+
+
+def sync_running(profile: int) -> bool:
+    lock = _sync_locks.get(profile)
+    return bool(lock and lock.locked())
+
+
+def _sync_songs(cfg: Config, folders: list[str]) -> dict[str, dict]:
+    """Each song in the chosen library folders once, with a file for it (an MP3 when there is one)."""
+    from . import library
+    if not folders:
+        return {}
+    sql, args = library.where(cfg, {"folders": folders})
+    out: dict[str, dict] = {}
+    with db.connect() as c:
+        for r in c.execute(f"SELECT song_key, title, artist, album, duration, path FROM library{sql} "
+                           f"ORDER BY (lower(path) NOT LIKE '%.mp3'), path", args):
+            if r["song_key"] and r["song_key"] not in out:
+                out[r["song_key"]] = dict(r)
+    return out
+
+
+def sync_counts(cfg: Config) -> dict:
+    """How the chosen folders' songs stand: from the catalog, uploaded, failed, and still waiting."""
+    o = sync_options(cfg.profile)
+    songs = _sync_songs(cfg, o["folders"])
+    rec = recorded(cfg.profile)
+    n = {"total": len(songs), "catalog": 0, "upload": 0, "failed": 0}
+    for k in songs:
+        how = (rec.get(k) or {}).get("how")
+        if how in n:
+            n[how] += 1
+    n["waiting"] = len(_sync_todo(songs, rec, o["mode"]))
+    return n
+
+
+def _sync_todo(songs: dict, rec: dict, mode: str) -> list[str]:
+    now, todo = time.time(), []
+    for k in songs:
+        r = rec.get(k)
+        if r is None or (r["how"] == "failed" and now - r["at"] >= RETRY_FAILED) or (mode == "upload" and r["how"] == "catalog"):
+            todo.append(k)
+    return todo
+
+
+def sync_failures(cfg: Config, limit: int = 300) -> list[dict]:
+    songs = _sync_songs(cfg, sync_options(cfg.profile)["folders"])
+    rec = recorded(cfg.profile)
+    out = [{"artist": songs[k]["artist"], "title": songs[k]["title"], "detail": rec[k]["detail"]}
+           for k in songs if k in rec and rec[k]["how"] == "failed"]
+    return sorted(out, key=lambda x: ((x["artist"] or "").casefold(), (x["title"] or "").casefold()))[:limit]
+
+
+def start_sync(cfg: Config) -> bool:
+    """Sync the profile's local music into its YouTube Music library, in the background. False when it's off,
+    paused, not connected, or already running."""
+    o = sync_options(cfg.profile)
+    if not o["on"] or o["paused"] or not connected(cfg):
+        return False
+    lock = _sync_locks.setdefault(cfg.profile, threading.Lock())
+    if not lock.acquire(blocking=False):
+        return False
+
+    def target():
+        try:
+            sync_library(cfg)
+        finally:
+            lock.release()
+
+    threading.Thread(target=target, daemon=True, name=f"ytmusic-sync-{cfg.profile}").start()
+    return True
+
+
+def sync_scheduled(cfg: Config) -> None:
+    """After the scheduled library scan: every profile that switched the sync on."""
+    from . import profiles
+    for p in profiles.all_profiles():
+        try:
+            start_sync(cfg.for_profile(p["id"]))
+        except Exception:
+            log.exception("ytmusic: couldn't start the library sync for profile %s", p["id"])
+
+
+def sync_library(cfg: Config) -> None:
+    """One pass: each song of the chosen folders that the account doesn't have yet is added from the catalog
+    or uploaded, by the profile's mode, one at a time. It only adds, records every outcome so nothing is done
+    twice, and stops when it's paused, signed out, or the account can't upload."""
+    me = cfg.profile
+    o = sync_options(me)
+    songs = _sync_songs(cfg, o["folders"])
+    todo = _sync_todo(songs, recorded(me), o["mode"])
+    _set_sync_status(me, state="running", started=time.time(), finished=None, error=None, note=None, done=0,
+                     total=len(todo), step="Starting")
+    done = 0
+    try:
+        with Mirror(cfg) as m:
+            for key in todo:
+                if sync_options(me)["paused"] or not sync_options(me)["on"]:
+                    _set_sync_status(me, state="paused", finished=time.time(), step=None, done=done)
+                    return
+                s = songs[key]
+                song = {"key": key, "title": s["title"], "artist": s["artist"], "album": s["album"], "content_rating": "unknown",
+                        "duration_ms": int(s["duration"] * 1000) if s["duration"] else None}
+                label = f"{s['artist'] or 'Unknown artist'} - {s['title'] or 'Untitled'}"
+                if not s["title"] or not s["artist"]:
+                    record(me, key, "failed", detail="The file has no title or artist tag")
+                elif o["mode"] == "catalog" and _sync_catalog(m, me, key, song, label):
+                    pass
+                elif m.upload_stopped:
+                    # The catalog doesn't have it and this account can't upload: say so once, and go on with
+                    # catalog adds. In upload mode there's nothing left to do.
+                    record(me, key, "failed", detail="Not in YouTube Music's catalog, and uploads aren't available")
+                    if o["mode"] == "upload":
+                        break
+                else:
+                    _set_sync_status(me, step=f"Uploading {label}", done=done)
+                    m.upload_for(key, song, s["path"])
+                    if m.upload_stopped and o["mode"] == "upload":
+                        break
+                    if m.upload_stopped:
+                        record(me, key, "failed", detail="Not in YouTube Music's catalog, and uploads aren't available")
+                done += 1
+            _set_sync_status(me, state="stopped" if m.upload_stopped and o["mode"] == "upload" else "done",
+                             finished=time.time(), step=None, done=done,
+                             note=("Uploads stopped: " + m.upload_stopped) if m.upload_stopped else None)
+    except SignedOut as e:
+        _set_sync_status(me, state="failed", finished=time.time(), step=None, done=done, error=str(e))
+    except Exception as e:
+        log.exception("ytmusic: library sync failed for profile %s", me)
+        _set_sync_status(me, state="failed", finished=time.time(), step=None, done=done, error=str(e)[:300])
+
+
+def _sync_catalog(m: "Mirror", profile: int, key: str, song: dict, label: str) -> bool:
+    """Add the catalog's version of a song to the library. False when the catalog doesn't have it."""
+    _set_sync_status(profile, step=f"Finding {label}")
+    try:
+        r = m.find(song)
+        if not r:
+            return False
+        m.add_to_library(r["id"])
+    except SignedOut:
+        raise
+    except YTMusicError as e:
+        record(profile, key, "failed", detail=str(e)[:200])
+        return True
+    record(profile, key, "catalog", r["id"])
+    return True

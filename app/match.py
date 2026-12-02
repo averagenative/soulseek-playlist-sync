@@ -78,6 +78,25 @@ def title_matches(a: str | None, b: str | None) -> bool:
     return len(wa) == len(wb) and all(_same_word(x, y) for x, y in zip(wa, wb))
 
 
+# Album titles that say "a collection of songs from elsewhere", not the release a song came out on.
+_COMPILATION_ALBUM = re.compile(
+    r"\b(greatest hits|best of|the best|essentials?|anthology|collection|retrospective|definitive|the singles|hits|"
+    r"now that'?s what i call|soundtrack|motion picture|playlist|classics|gold|ultimate|decades?|years)\b|"
+    r"\b\d{2,3} (songs|tracks|classics|hits)\b|\b(19|20)\d0s\b", re.I)
+
+
+def album_rank(want_album: str | None, have_album: str | None, compilation: bool | None = None) -> int:
+    """How good a home an album is for a song, when a service has the song on several: 0 for the album the
+    song is on here (edition notes in brackets aside), 1 for any regular release, 2 for a compilation.
+    compilation: what the service says, when it says; otherwise the album's title decides."""
+    w, h = (norm(_ANY_BRACKET.sub("", x or "")) for x in (want_album, have_album))
+    if w and w == h:
+        return 0
+    if compilation if compilation is not None else bool(_COMPILATION_ALBUM.search(have_album or "")):
+        return 2
+    return 1
+
+
 def primary_artist(artist: str | None) -> str:
     """First credited artist: 'A, B & C' -> 'A'. Keeps 'Simon & Garfunkel' style names whole."""
     a = _FEAT.sub("", artist or "").strip()

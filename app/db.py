@@ -274,6 +274,17 @@ CREATE TABLE IF NOT EXISTS artist_releases (
     fetched_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS artist_releases_mbid ON artist_releases(mbid);
+-- What each profile's YouTube Music account has of the local library: songs added from the catalog, files
+-- uploaded, and songs that couldn't be added (with why). An upload belongs to one account, so this is per profile.
+CREATE TABLE IF NOT EXISTS ytmusic_library (
+    profile   INTEGER NOT NULL,
+    song_key  TEXT NOT NULL,
+    how       TEXT NOT NULL,              -- catalog | upload | failed
+    remote_id TEXT,                       -- the YouTube Music ID
+    at        REAL NOT NULL,
+    detail    TEXT,                       -- why it failed
+    PRIMARY KEY (profile, song_key)
+);
 CREATE TABLE IF NOT EXISTS artist_tracks (
     rgid      TEXT NOT NULL,
     disc      INTEGER NOT NULL,

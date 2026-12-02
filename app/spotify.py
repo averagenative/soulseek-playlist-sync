@@ -210,7 +210,7 @@ class Client:
 
     def find_track(self, song: dict) -> str | None:
         """Spotify track URI for a song from another service: by ISRC, else by title, artist and length."""
-        from .match import artist_matches, core_title, search_artist, title_matches
+        from .match import album_rank, artist_matches, core_title, search_artist, title_matches
         want_len = (song.get("duration_ms") or 0) / 1000
         candidates = []
         if song.get("isrc"):
@@ -233,7 +233,10 @@ class Client:
             return None
         # Same explicitness as the source when there's a choice; the explicit original when that's unknown.
         want_explicit = song.get("content_rating") in ("explicit", "unknown")
+        # Then the song's own album, a regular release, and a compilation last.
         candidates.sort(key=lambda t: (bool(t.get("explicit")) != want_explicit,
+                                       album_rank(song.get("album"), (t.get("album") or {}).get("name"),
+                                                  True if (t.get("album") or {}).get("album_type") == "compilation" else None),
                                        abs((t.get("duration_ms") or 0) / 1000 - want_len)))
         return candidates[0]["uri"]
 

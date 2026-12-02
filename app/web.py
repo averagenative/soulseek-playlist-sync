@@ -324,7 +324,8 @@ def _profiles_ctx() -> dict:
 
 @app.get("/profiles", response_class=HTMLResponse)
 def profiles_page(request: Request, saved: str | None = None, error: str | None = None):
-    return templates.TemplateResponse(request, "profiles.html", {**_common(), **_profiles_ctx(),
+    extra = _ytmusic_sync_ctx() if ytmusic.connected(C()) else {}
+    return templates.TemplateResponse(request, "profiles.html", {**_common(), **_profiles_ctx(), **extra,
                                                                  "saved": saved, "error": error})
 
 
@@ -663,6 +664,43 @@ def ytmusic_disconnect():
     return _back("/profiles")
 
 
+def _ytmusic_sync_ctx() -> dict:
+    cfg = C()
+    me = cfg.profile
+    o = ytmusic.sync_options(me)
+    return {"ys": o, "ys_status": ytmusic.sync_status(me), "ys_running": ytmusic.sync_running(me),
+            "ys_counts": ytmusic.sync_counts(cfg) if o["folders"] else None,
+            "ys_failures": ytmusic.sync_failures(cfg) if o["folders"] else [],
+            "ys_folders": library.folders(cfg), "ys_modes": ytmusic.MODES}
+
+
+@app.get("/partials/ytmusic-sync", response_class=HTMLResponse)
+def ytmusic_sync_partial(request: Request):
+    return templates.TemplateResponse(request, "_ytmusic_sync.html", {**_common(), **_ytmusic_sync_ctx()})
+
+
+@app.post("/ytmusic/sync/options")
+async def ytmusic_sync_options(request: Request):
+    form = await request.form()
+    mode = form.get("mode") if form.get("mode") in ytmusic.MODES else "catalog"
+    known = {label for label, _ in library.folders(C())}
+    ytmusic.save_sync_options(_me()["id"], on=bool(form.get("on")), mode=mode, paused=False,
+                              folders=[f for f in form.getlist("folder") if f in known])
+    ytmusic.start_sync(C())
+    return _back("/profiles?saved=ytsync#ytmusic-sync")
+
+
+@app.post("/ytmusic/sync/{action}")
+def ytmusic_sync_action(action: str):
+    if action not in ("pause", "resume", "start"):
+        raise HTTPException(404)
+    if action != "start":
+        ytmusic.save_sync_options(_me()["id"], paused=action == "pause")
+    if action != "pause":
+        ytmusic.start_sync(C())
+    return _back("/profiles#ytmusic-sync")
+
+
 @app.get("/ytmusic/playlists", response_class=HTMLResponse)
 def ytmusic_playlists(request: Request):
     try:
@@ -800,7 +838,7 @@ def copy_find(request: Request, pid: str, target: str, key: str, q: str = "", ba
     if ok:
         try:
             results = mirror.candidates(C(), target, song, q)
-        except (apple.AppleError, spotify.SpotifyError, httpx.HTTPError) as e:
+        except mirror.ERRORS as e:
             error = f"{mirror.TARGETS[target]} search failed: {e}"
     return templates.TemplateResponse(request, "find_song.html", {
         **_common(), "p": p, "target": target, "label": mirror.TARGETS[target], "song": song, "q": q.strip(),
@@ -823,6 +861,8 @@ def _copy_ready(cfg: Config, target: str) -> tuple[bool, str | None]:
         if not spotify.can_write(cfg):
             return False, "Reconnect Spotify to allow creating playlists"
         return True, None
+    if target == "ytmusic":
+        return (True, None) if ytmusic.connected(cfg) else (False, "Connect YouTube Music first")
     return (True, None) if apple.user_token(cfg) else (False, "Connect Apple Music first")
 
 
@@ -833,10 +873,14 @@ def _copies_ctx(pid: str) -> dict:
     copies = []
     for target in mirror.targets_for(p["source"]):
         ok, why = _copy_ready(cfg, target)
-        copies.append({"target": target, "label": mirror.TARGETS[target], "mirror": mirror.get(pid, target),
+        extra = {}
+        if target == "ytmusic" and p["source"] == "local":
+            extra = {"can_upload": not ytmusic.is_brand(cfg), "uploads_on": mirror.uploads_on(pid),
+                     "upload_failures": mirror.upload_failures(pid)}
+        copies.append({**extra, "target": target, "label": mirror.TARGETS[target], "mirror": mirror.get(pid, target),
                        "can_copy": ok, "blocker": why})
-    return {"p": p, "copies": copies, "size": sync.song_count(pid, skipped=p["source"] != "local"),
-            "spotify_max": mirror.SPOTIFY_MAX, **_ownership(p)}
+    return {"p": p, "copies": copies, "local": p["source"] == "local", "size": sync.song_count(pid, skipped=p["source"] != "local"),
+            "spotify_max": mirror.SPOTIFY_MAX, "ytmusic_max": mirror.YTMUSIC_MAX, **_ownership(p)}
 
 
 def _ownership(p) -> dict:
@@ -920,7 +964,8 @@ def playlist_settings(pid: str, folder: str = Form(...), numbering: str | None =
 
 
 @app.post("/playlists/{pid}/{action}")
-def playlist_action(pid: str, action: str, back: str | None = None, target: str | None = None):
+def playlist_action(pid: str, action: str, back: str | None = None, target: str | None = None,
+                    uploads: str | None = Form(None), has_uploads: str | None = Form(None)):
     p = _playlist(pid, write=True)
     jobs = {"preview": ("Checking", sync.preview), "sync": ("Downloading all", sync.sync),
             "prune": ("Pruning", sync.prune)}
@@ -930,6 +975,8 @@ def playlist_action(pid: str, action: str, back: str | None = None, target: str 
         target = target or mirror.target_for(p["source"])
         if target not in mirror.targets_for(p["source"]):
             raise HTTPException(400)
+        if target == "ytmusic" and has_uploads:
+            mirror.set_uploads(pid, bool(uploads))
         sync.run_job(pid, f"Copying to {mirror.TARGETS[target]}", mirror.run, C(), pid, target)
     elif action in jobs:
         label, fn = jobs[action]

@@ -6,7 +6,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import artists, db, favorites, hits, library, settings, sync, youtube
+from . import artists, db, favorites, hits, library, settings, sync, youtube, ytmusic
 from .config import Config
 from .match import rank_candidates, search_queries
 from .slskd import Slskd, SlskdError
@@ -41,6 +41,7 @@ class Worker:
             sync.refresh_auto_playlists(cfg)
         finally:
             try:
+                ytmusic.sync_scheduled(cfg)       # the library was just scanned
                 favorites.scheduled(cfg)
             finally:
                 try:

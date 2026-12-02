@@ -19,15 +19,24 @@
         {% if size > 1000 %}Finding {{ size|n }} songs on {{ c.label }} takes a while the first time; the app remembers what it found.{% endif %}</div>
     {% endif %}
     {% if m and m.error %}<div class="small" style="color: var(--bad)">{{ m.error }}</div>{% endif %}
+    {% if c.upload_failures %}<details class="missing small" data-keep="upfail-{{ c.target }}"><summary>{{ c.upload_failures|length|n }} {{ 'song' if c.upload_failures|length == 1 else 'songs' }} couldn't be uploaded</summary>
+      <ul>{% for f in c.upload_failures[:200] %}<li>{{ f.artist }} - {{ f.title }}: <span class="muted">{{ f.detail }}</span></li>{% endfor %}</ul></details>{% endif %}
     {% if c.target == 'apple' and m %}<div class="muted small">Apple only lets apps add songs, so songs removed here stay in the Apple copy.</div>{% endif %}
+    {% if c.target == 'ytmusic' and size > ytmusic_max %}<div class="muted small">YouTube Music playlists hold up to {{ ytmusic_max|n }} songs, so the copy gets the first {{ ytmusic_max|n }} of these {{ size|n }}. To put a whole collection in YouTube Music, use the library sync on your Profiles page.</div>{% endif %}
   </div>
   <div>
     {% if not mine %}
     {% elif c.can_copy %}
-      <form method="post" action="/playlists/{{ p.id }}/mirror?target={{ c.target }}" class="inline">
+      <form method="post" action="/playlists/{{ p.id }}/mirror?target={{ c.target }}" class="copy-form">
+        {% if c.target == 'ytmusic' and local %}
+          {% if c.can_upload %}<input type="hidden" name="has_uploads" value="1">
+          <label class="check small" title="Each file is uploaded once, to your YouTube Music uploads, and added to the copy">
+            <input type="checkbox" name="uploads" value="1" {% if c.uploads_on %}checked{% endif %}> Upload songs YouTube Music doesn't have</label>
+          {% else %}<span class="muted small">Google doesn't allow music uploads on a brand account, so songs YouTube Music doesn't have are left out.</span>{% endif %}
+        {% endif %}
         <button class="btn" {% if p.busy %}disabled{% endif %}>{{ 'Update' if m and m.url else 'Copy to' }} {{ c.label }}</button></form>
     {% else %}
-      <a class="btn small" href="{{ '/spotify/connect' if c.target == 'spotify' else '/apple/connect' }}">{{ c.blocker }}</a>
+      <a class="btn small" href="{{ {'spotify': '/spotify/connect', 'ytmusic': '/ytmusic/connect'}.get(c.target, '/apple/connect') }}">{{ c.blocker }}</a>
     {% endif %}
   </div>
 </section>

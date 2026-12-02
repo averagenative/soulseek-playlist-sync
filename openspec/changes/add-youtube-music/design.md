@@ -61,6 +61,10 @@ The account's playlists are a new source, `ytmusic` ("YouTube Music"), with its 
 
 `mirror.targets_for()` gains `ytmusic` for every other source, and `ytmusic` playlists copy to Spotify and Apple Music. A song from the `youtube` or `ytmusic` source maps to itself. Otherwise the app searches the song catalog for "<primary artist> <clean title>" and takes the first result with a matching title, a matching artist, and a length within 5 seconds, preferring the same explicit or clean version. If nothing passes, it searches once more by title alone and applies the same checks, which catches artist-name variants. Matches and misses go in `song_links` under target `ytmusic`, so later copies don't search again, and the not-found page's search-and-pick works for this target too. Searches are paced at 0.4 seconds.
 
+Searches run signed out. Signed-in search is ranked by the account's taste and often leaves the exact song out: the app's matcher found 63% of 250 library songs when it searched signed in, and 81% signed out, with the same rules (task 3.5). The sign-in is used only to act. The token that saves a catalog song to the library therefore comes from the song's own page (`get_watch_playlist`), not from a search result.
+
+When several results qualify, the song's own album comes first, then any regular release, and a compilation last (`match.album_rank`). The same rule now applies to Apple Music and Spotify matches, where one recording's ISRC is often shared by compilations.
+
 - *Alternative:* ISRC, MusicBrainz links, or Odesli. Rejected by measurement (see Context).
 
 ### 6. Careful playlist writes
@@ -71,7 +75,7 @@ Copies are private playlists. Before adding, the app reads the playlist and drop
 
 For a playlist made from your files, the YouTube Music copy panel offers **Upload songs YouTube Music doesn't have**. For each unmatched song with a library file in a supported format (MP3, M4A, FLAC, OGG, WMA, under 300 MB), the app uploads the file, waits for it to appear in the account's uploads (matched by title, artist, and length; polled for up to 2 minutes), records it in `song_links` as an upload, and adds it to the copy. Uploads run one at a time. The first attempt for an account checks for Google's "accept the use policy" refusal and tells the user to upload one song in the browser first. Brand accounts are detected from `x-goog-pageid` at connect time, and the option is replaced by a line saying Google doesn't allow uploads on that kind of account.
 
-Whether an uploaded song can be added to a normal playlist through the API wasn't tested in the spike; task 5.1 checks it before the rest of the group is built. If it can't, uploads still land in the account's library and the copy lists them as "uploaded, not in the playlist".
+Task 5.1 checked on a real account that an uploaded song can be added to a normal playlist: it can, and it reads back like any other song. Before uploading, the app also looks for the song among the account's existing uploads (by title, artist, and length), so a song uploaded by hand, or one whose upload was still processing last time, isn't uploaded again. Uploads are recorded per profile in `ytmusic_library`, not in `song_links`, because an upload belongs to one account.
 
 Uploading a whole library is the library sync's job (Decision 9), not a copy's.
 
@@ -118,6 +122,5 @@ Files in unsupported formats or over 300 MB, and songs with no title or artist t
 
 ## Open Questions
 
-- Can an uploaded song be added to a normal playlist through the API? (Task 5.1.)
 - How many catalog adds and uploads a day does YouTube Music tolerate? The first real run (task 6.7) starts with one folder and watches for refusals before the whole library.
 - Does `rate_song` work as expected on a personal account? (Task 6.1. It wasn't run in the spike.)

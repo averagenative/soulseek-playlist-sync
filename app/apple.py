@@ -267,7 +267,7 @@ class Client:
 
     def find_song(self, song: dict) -> str | None:
         """Apple catalog ID for a song from another service: by ISRC, else by title, artist and length."""
-        from .match import artist_matches, core_title, search_artist, title_matches
+        from .match import album_rank, artist_matches, core_title, search_artist, title_matches
         want_len = (song.get("duration_ms") or 0) / 1000
         sf = self.storefront()
         found = []
@@ -289,7 +289,10 @@ class Client:
         if not found:
             return None
         want_explicit = song.get("content_rating") in ("explicit", "unknown")
+        # One recording is often in the catalog several times: on its album, and on compilations that share
+        # its ISRC. The song's own album comes first, then a regular release, and a compilation last.
         found.sort(key=lambda s: ((s["attributes"].get("contentRating") == "explicit") != want_explicit,
+                                  album_rank(song.get("album"), s["attributes"].get("albumName")),
                                   abs((s["attributes"].get("durationInMillis") or 0) / 1000 - want_len)))
         return found[0]["id"]
 

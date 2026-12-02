@@ -3,7 +3,8 @@
 Apple Music -> Spotify keeps the copy identical: same songs, same order, on every run.
 Spotify -> Apple Music can only add songs: Apple's API has no way to remove or reorder
 tracks in a library playlist, so later runs add what's new.
-Playlists made from your own music can go to either service, or both.
+YouTube Music copies add what's new, and take out only songs the app added that have left the playlist.
+Playlists made from your own music can go to any of the services.
 
 A Spotify playlist holds about 10,000 songs. A bigger playlist gets a random 10,000 of its songs,
 picked again on every update, which suits a whole collection you want to shuffle.
@@ -15,21 +16,25 @@ import time
 
 import httpx
 
-from . import apple, db, spotify, sync
+from . import apple, db, library, spotify, sync, ytmusic
 from .config import Config
 
 log = logging.getLogger(__name__)
 RECHECK_MISSING = 7 * 86400      # look again for songs that weren't on the target after a week
-TARGETS = {"spotify": "Spotify", "apple": "Apple Music"}
+TARGETS = {"spotify": "Spotify", "apple": "Apple Music", "ytmusic": "YouTube Music"}
+GROWING = ("apple", "ytmusic")   # copies that gain songs as they're matched, instead of being replaced whole
+ERRORS = (spotify.SpotifyError, apple.AppleError, httpx.HTTPError, ytmusic.YTMusicError)
+SIGNED_OUT = (apple.NotConnected, spotify.NotConnected, ytmusic.SignedOut)
 SPOTIFY_MAX = 10_000
-PACE = {"spotify": 0.35, "apple": 0.15}   # seconds between searches when matching a big playlist
+YTMUSIC_MAX = 5_000
+PACE = {"spotify": 0.35, "apple": 0.15, "ytmusic": 0}   # the YouTube Music client paces itself   # seconds between searches when matching a big playlist
 GIVE_UP = 10        # searches failing in a row before a copy stops: the service is down, not one song
 ADD_BATCH = 100     # songs per request when adding to an Apple Music copy
 
 
 def targets_for(source: str) -> list[str]:
-    return {"apple": ["spotify"], "spotify": ["apple"], "local": ["spotify", "apple"],
-            "youtube": ["spotify", "apple"], "suggested": ["spotify", "apple"],
+    return {"apple": ["spotify", "ytmusic"], "spotify": ["apple", "ytmusic"], "local": ["spotify", "apple", "ytmusic"],
+            "youtube": ["spotify", "apple", "ytmusic"], "suggested": ["spotify", "apple", "ytmusic"],
             "ytmusic": ["spotify", "apple"]}[source]
 
 
@@ -55,10 +60,14 @@ def remote_url(target: str, remote_id: str | None) -> str | None:
         return None
     if target == "spotify":
         return f"https://open.spotify.com/playlist/{remote_id}"
+    if target == "ytmusic":
+        return f"https://music.youtube.com/playlist?list={remote_id}"
     return f"https://music.apple.com/library/playlist/{remote_id}"
 
 
 def _client(cfg: Config, target: str):
+    if target == "ytmusic":
+        return ytmusic.Mirror(cfg)
     return spotify.Client(cfg) if target == "spotify" else apple.Client(cfg)
 
 
@@ -90,6 +99,11 @@ def run(cfg: Config, pid: str, target: str | None = None) -> None:
     capped = target == "spotify" and len(unique) > SPOTIFY_MAX
     # A capped copy looks at songs in random order and stops when it has enough.
     pool = random.sample(unique, len(unique)) if capped else unique
+    # A YouTube Music playlist holds 5,000 songs. Its copy grows, so it takes the first 5,000 in order.
+    over = target == "ytmusic" and len(unique) > YTMUSIC_MAX
+    # Songs YouTube Music's catalog doesn't have can go up from your own files, when you asked for that.
+    uploading = target == "ytmusic" and uploads_on(pid) and p["source"] == "local"
+    paths = library.key_paths() if uploading else {}
     label = TARGETS[target]
     now = db.now()
     chosen, looked, searched = [], [], 0
@@ -101,8 +115,8 @@ def run(cfg: Config, pid: str, target: str | None = None) -> None:
             # Apple Music copies only ever gain songs, so songs go in as they're matched: the playlist
             # grows while matching runs, and a copy that stops keeps what it added. A Spotify copy is
             # replaced as a whole at the end instead, since it can be a random sample.
-            remote, have, pending, added = None, set(), [], 0
-            if target == "apple":
+            remote, have, pending, added, refused = None, set(), [], 0, []
+            if target in GROWING:
                 m = get(pid, target)
                 if m and m["remote_id"] and api.playlist_exists(m["remote_id"]):
                     remote = m["remote_id"]
@@ -121,15 +135,19 @@ def run(cfg: Config, pid: str, target: str | None = None) -> None:
                     _forget_added(pid, target)          # a new playlist: what went into an old one doesn't count
                 else:
                     api.add_tracks(remote, pending)
-                _remember_added(pid, target, pending)
+                # YouTube Music can refuse single songs; they aren't remembered as added, so an update tries again.
+                bad = set(getattr(api, "refused", ()))
+                refused.extend(bad)
+                took = [x for x in pending if x not in bad]
+                _remember_added(pid, target, took)
                 have.update(pending)
-                added += len(pending)
+                added += len(took)
                 pending.clear()
                 # Remember the playlist and how far it got, so a restart adds to this one.
                 _save(pid, target, remote, matched=len(chosen), total=len(unique))
 
             for i, key in enumerate(pool, 1):
-                if capped and len(chosen) >= SPOTIFY_MAX:
+                if (capped and len(chosen) >= SPOTIFY_MAX) or (over and len(chosen) >= YTMUSIC_MAX):
                     break
                 looked.append(key)
                 link = links.get(key)
@@ -139,10 +157,10 @@ def run(cfg: Config, pid: str, target: str | None = None) -> None:
                     searched += 1
                     try:
                         found = api.find_track(songs[key]) if target == "spotify" else api.find_song(songs[key])
-                    except (httpx.HTTPError, apple.AppleError, spotify.SpotifyError) as e:
+                    except ERRORS as e:
                         # Even after retries one search can fail. Skip the song this time rather than
                         # stop hours of matching; it isn't remembered as missing, so an update tries again.
-                        if isinstance(e, (apple.NotConnected, spotify.NotConnected)):
+                        if isinstance(e, SIGNED_OUT):
                             raise
                         in_a_row += 1
                         if in_a_row >= GIVE_UP:
@@ -156,16 +174,21 @@ def run(cfg: Config, pid: str, target: str | None = None) -> None:
                     with db.connect() as c:
                         c.execute("INSERT OR REPLACE INTO song_links (song_key, target, remote_id, checked_at) "
                                   "VALUES (?, ?, ?, ?)", (key, target, found or "", now))
+                if uploading and not links[key]["remote_id"] and not api.upload_stopped:
+                    _busy(pid, f"Uploading to {label}: {songs[key]['title']}")
+                    rid = api.upload_for(key, songs[key], paths.get(key))
+                    if rid:
+                        links[key] = {**links[key], "remote_id": rid}       # this account's upload, not a catalog match
                 if links[key]["remote_id"]:
                     chosen.append(key)
                     rid = links[key]["remote_id"]
-                    if target == "apple" and rid not in have and rid not in pending:
+                    if target in GROWING and rid not in have and rid not in pending:
                         pending.append(rid)
                         if len(pending) >= ADD_BATCH:
                             flush()
                 if i % 25 == 0:
                     _busy(pid, f"Matching on {label}: {len(chosen):,} found" if capped else
-                          f"Matching on {label} ({i:,}/{len(pool):,}), {added:,} added" if target == "apple" else
+                          f"Matching on {label} ({i:,}/{len(pool):,}), {added:,} added" if target in GROWING else
                           f"Matching on {label} ({i:,}/{len(pool):,})")
 
             keep = set(chosen)
@@ -175,6 +198,9 @@ def run(cfg: Config, pid: str, target: str | None = None) -> None:
             missing = [f"{songs[k]['artist']} - {songs[k]['title']}" for k in looked if not links[k]["remote_id"]]
             note = (f"Spotify playlists hold up to {SPOTIFY_MAX:,} songs, so this copy has a random {len(ids):,} "
                     f"of the {len(unique):,}. Update it to pick a new mix.") if capped else None
+            if over:
+                note = (f"YouTube Music playlists hold up to {YTMUSIC_MAX:,} songs, so this copy has the first "
+                        f"{len(ids):,} of the {len(unique):,}.")
             if failed:
                 n = len(failed)
                 note = ((note + " ") if note else "") + (
@@ -191,17 +217,54 @@ def run(cfg: Config, pid: str, target: str | None = None) -> None:
                 if remote is None:
                     remote = api.create_playlist(p["name"], desc, [])     # nothing matched: an empty copy
                     _forget_added(pid, target)
+            if target == "ytmusic":
+                # Songs the app added that have left the playlist come out. Songs you added yourself stay.
+                stale = _added(pid, target) - set(ids)
+                if stale and not failed:
+                    stuck = api.remove_tracks(remote, stale)
+                    _forget_some(pid, target, stale - stuck)
+                    if stuck:
+                        n = len(stuck)
+                        note = ((note + " ") if note else "") + (
+                            f"{n:,} {'song' if n == 1 else 'songs'} that left the playlist couldn't be taken out of "
+                            "the copy. Update it to try again.")
+                if uploading and api.upload_stopped:
+                    note = ((note + " ") if note else "") + "Uploads stopped: " + api.upload_stopped
+                if refused:
+                    n = len(set(refused))
+                    note = ((note + " ") if note else "") + (
+                        f"YouTube Music wouldn't take {n:,} {'song' if n == 1 else 'songs'}. Update the copy to try again.")
         _save(pid, target, remote, matched=len(chosen), total=len(unique), missing=missing, note=note or "")
-    except (spotify.SpotifyError, apple.AppleError, httpx.HTTPError) as e:
+    except ERRORS as e:
         _save(pid, target, (get(pid, target) or {}).get("remote_id"), error=str(e)[:300])
         raise
 
 
 # ------------------------------------------------------------------ songs the copy didn't find
 
+def uploads_on(pid: str) -> bool:
+    """Whether this playlist's YouTube Music copy uploads the files the catalog doesn't have."""
+    return db.get_kv(f"ytmusic_upload:{pid}") == "1"
+
+
+def set_uploads(pid: str, on: bool) -> None:
+    db.set_kv(f"ytmusic_upload:{pid}", "1" if on else "0")
+
+
+def upload_failures(pid: str) -> list[dict]:
+    """Songs of the playlist that couldn't be uploaded for its owner, with why."""
+    p = sync.playlist(pid)
+    with db.connect() as c:
+        return [dict(r) for r in c.execute(
+            "SELECT s.title, s.artist, y.detail FROM ytmusic_library y JOIN songs s ON s.key = y.song_key "
+            "WHERE y.profile = ? AND y.how = 'failed' AND y.song_key IN "
+            "(SELECT song_key FROM entries WHERE playlist_id = ?) ORDER BY s.artist, s.title", (p["owner"], pid))]
+
+
 def not_found(pid: str, target: str) -> list[dict]:
     """Songs in the playlist the service search didn't find, in playlist order. Songs you left out of a My
-    music playlist aren't listed, and neither are songs whose search failed (the next update tries them)."""
+    music playlist aren't listed, and neither are songs whose search failed (the next update tries them), or
+    songs the owner uploaded to YouTube Music from their own files."""
     p = sync.playlist(pid)
     with db.connect() as c:
         return [dict(r) for r in c.execute(
@@ -210,7 +273,9 @@ def not_found(pid: str, target: str) -> list[dict]:
             "JOIN song_links l ON l.song_key = e.song_key AND l.target = ? "
             "JOIN songs s ON s.key = e.song_key "
             "WHERE e.playlist_id = ? AND l.remote_id = '' AND (? OR i.skip = 0) "
-            "GROUP BY s.key ORDER BY position", (target, pid, 0 if p["source"] == "local" else 1))]
+            "AND NOT (l.target = 'ytmusic' AND EXISTS (SELECT 1 FROM ytmusic_library y WHERE y.profile = ? "
+            "AND y.song_key = e.song_key AND y.how = 'upload')) "
+            "GROUP BY s.key ORDER BY position", (target, pid, 0 if p["source"] == "local" else 1, p["owner"]))]
 
 
 def candidates(cfg: Config, target: str, song: dict, q: str = "") -> list[dict]:
@@ -253,7 +318,9 @@ def link(cfg: Config, pid: str, target: str, key: str, remote_id: str) -> str:
     try:
         with _client(sync.owner_cfg(cfg, sync.playlist(pid)), target) as api:
             api.add_tracks(m["remote_id"], [remote_id])
-    except (apple.AppleError, httpx.HTTPError) as e:
+            if remote_id in getattr(api, "refused", ()):
+                return f"Saved, but {label} didn't take it just now. It goes in at the next Update."
+    except ERRORS as e:
         log.warning("couldn't add %s to %s: %s", remote_id, m["remote_id"], e)
         return f"Saved, but {label} didn't take it just now. It goes in at the next Update."
     _remember_added(pid, target, [remote_id])
@@ -272,6 +339,12 @@ def _added(pid: str, target: str) -> set[str]:
 def _remember_added(pid: str, target: str, ids: list[str]) -> None:
     with db.connect() as c:
         c.executemany("INSERT OR IGNORE INTO mirror_songs (playlist_id, target, song_id) VALUES (?, ?, ?)",
+                      [(pid, target, i) for i in ids])
+
+
+def _forget_some(pid: str, target: str, ids: set[str]) -> None:
+    with db.connect() as c:
+        c.executemany("DELETE FROM mirror_songs WHERE playlist_id = ? AND target = ? AND song_id = ?",
                       [(pid, target, i) for i in ids])
 
 

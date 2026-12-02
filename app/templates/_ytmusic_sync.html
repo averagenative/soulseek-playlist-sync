@@ -1,0 +1,30 @@
+<div data-active="{{ 1 if ys_running else 0 }}">
+{% if ys_running %}
+  <p><span class="badge busy">Syncing</span> {{ ys_status.step or 'Starting' }}{% if ys_status.total %} &middot; {{ ys_status.done|n }} of {{ ys_status.total|n }}{% endif %}</p>
+{% elif ys_status.state == 'failed' %}
+  <p class="notice bad small">The sync stopped: {{ ys_status.error }}</p>
+{% elif ys_status.state == 'paused' or ys.paused %}
+  <p class="muted small">Paused.</p>
+{% elif ys_status.finished %}
+  <p class="muted small">Last sync finished {{ ys_status.finished|ago }}. It runs again after each library scan, every 6 hours.</p>
+{% endif %}
+{% if ys_status.note and not ys_running %}<p class="notice warn small">{{ ys_status.note }}</p>{% endif %}
+{% if ys_counts %}
+  <p class="small">Of {{ ys_counts.total|n }} songs in these folders: {{ ys_counts.catalog|n }} added from YouTube Music's catalog,
+    {{ ys_counts.upload|n }} uploaded, {{ ys_counts.waiting|n }} waiting{% if ys_counts.failed %}, and {{ ys_counts.failed|n }} that couldn't be added{% endif %}.</p>
+{% elif ys.on %}
+  <p class="notice warn small">Choose at least one folder to sync.</p>
+{% endif %}
+{% if ys_failures %}
+<details class="missing small" data-keep="ys-fail"><summary>Songs that couldn't be added ({{ ys_failures|length|n }}{{ '+' if ys_failures|length >= 300 else '' }})</summary>
+  <ul class="song-list">{% for f in ys_failures %}<li>{{ f.artist or 'Unknown artist' }} - {{ f.title or 'Untitled' }}: <span class="muted">{{ f.detail }}</span></li>{% endfor %}</ul>
+  <p class="muted">These are tried again after 30 days.</p></details>
+{% endif %}
+{% if ys.on %}
+<div class="actions">
+  {% if ys_running %}<form method="post" action="/ytmusic/sync/pause" class="inline"><button class="btn small">Pause</button></form>
+  {% elif ys.paused %}<form method="post" action="/ytmusic/sync/resume" class="inline"><button class="btn small">Resume</button></form>
+  {% else %}<form method="post" action="/ytmusic/sync/start" class="inline"><button class="btn small" {% if not ys.folders %}disabled{% endif %}>Sync now</button></form>{% endif %}
+</div>
+{% endif %}
+</div>

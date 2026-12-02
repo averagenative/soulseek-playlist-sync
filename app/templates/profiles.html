@@ -12,7 +12,7 @@
     <form method="post" action="/signout" class="inline"><button class="btn">Sign out</button></form>
   </div>
 </section>
-{% if saved %}<p class="notice ok" role="status">{{ {'me': 'Saved.', 'ytmusic': 'YouTube Music is connected.', 'added': 'Profile added. It can sign in now.',
+{% if saved %}<p class="notice ok" role="status">{{ {'me': 'Saved.', 'ytmusic': 'YouTube Music is connected.', 'ytsync': 'Saved. The sync starts in the background.', 'added': 'Profile added. It can sign in now.',
   'edited': 'Saved.', 'cleared': 'Password cleared. The profile opens with a click until it sets a new one.',
   'removed': 'Profile removed. Its playlist folders are still on disk.'}.get(saved, 'Saved.') }}</p>{% endif %}
 {% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
@@ -74,6 +74,35 @@
     {% else %}<a class="btn small primary" href="/ytmusic/connect">Connect</a>{% endif %}
   </div>
 </fieldset>
+
+{% if ytmusic_connected %}
+<fieldset id="ytmusic-sync">
+  <legend>Sync my music to YouTube Music</legend>
+  <p class="muted small">Puts the songs in the folders you choose into your YouTube Music library, and keeps up as you add music.
+    It only adds: deleting a file here, or switching this off, removes nothing from YouTube Music.</p>
+  <form method="post" action="/ytmusic/sync/options" class="stack flat">
+    <label class="check"><input type="checkbox" name="on" value="1" {% if ys.on %}checked{% endif %}> Sync my music to my YouTube Music library</label>
+    <div class="field"><span class="label">How</span>
+      <label class="check"><input type="radio" name="mode" value="catalog" {% if ys.mode == 'catalog' %}checked{% endif %}>
+        <span><b>Catalog first.</b> Add YouTube Music's own version of each song, and upload your file only when it doesn't have the song.
+          Quick, but those are YouTube Music's copies: one can differ from yours, or be withdrawn.</span></label>
+      <label class="check"><input type="radio" name="mode" value="upload" {% if ys.mode == 'upload' %}checked{% endif %}>
+        <span><b>Upload everything.</b> Upload every file. Slow, about as fast as your connection uploads, but the library is your exact
+          files, and uploads play without ads or a Premium plan.</span></label>
+      {% if ytmusic_account.brand %}<span class="muted small">This is a brand account, and Google doesn't allow uploads on those, so only songs in YouTube Music's catalog can be added.</span>{% endif %}
+    </div>
+    <div class="field"><span class="label">Folders to include</span>
+      <div class="chips">{% for label, n in ys_folders %}
+        <label class="chip {{ 'on' if label in ys.folders else '' }}"><input type="checkbox" name="folder" value="{{ label }}" {% if label in ys.folders %}checked{% endif %}>{{ label }} <span class="muted">{{ n|n }}</span></label>
+      {% endfor %}</div>
+      <span class="muted small">Leave out the app's own playlist folders unless you want those songs too.</span></div>
+    <div class="actions"><button class="btn small primary">Save</button></div>
+  </form>
+  <div data-live="/partials/ytmusic-sync">
+  {% include "_ytmusic_sync.html" %}
+  </div>
+</fieldset>
+{% endif %}
 
 {% if is_admin %}
 <fieldset>

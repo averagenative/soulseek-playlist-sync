@@ -129,7 +129,7 @@ def test_add_a_youtube_playlist(cfg, monkeypatch):
         client.post(f"/playlists/{pid}/settings", data={**settings_form, "folder": "YouTube/Road Trip", "name": ""})
         sync.wait_idle(pid)
         assert sync.playlist(pid)["name"] == "90s Alternative"
-    assert mirror.targets_for("youtube") == ["spotify", "apple"]
+    assert mirror.targets_for("youtube") == ["spotify", "apple", "ytmusic"]
 
 
 @pytest.mark.parametrize("error, want", [

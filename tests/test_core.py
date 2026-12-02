@@ -144,3 +144,14 @@ def test_short_artist():
         "Justin Timberlake, Eric Andre, Daveed Diggs"
     assert short_artist("Neil Young") == "Neil Young"
     assert len(short_artist("A" * 80)) <= 45
+
+
+def test_album_rank_prefers_the_songs_own_album_over_compilations():
+    from app.match import album_rank
+    assert album_rank("Nevermind", "Nevermind (30th Anniversary Edition)") == 0
+    assert album_rank("Nevermind", "In Utero") == 1 and album_rank(None, "Nevermind") == 1
+    for comp in ("Greatest Hits", "The Best of Nirvana", "Now That's What I Call Music! 20", "100 Rock Classics",
+                 "Pulp Fiction (Music from the Motion Picture)", "90s Alternative Essentials"):
+        assert album_rank("Nevermind", comp) == 2, comp
+    assert album_rank("Greatest Hits", "Greatest Hits") == 0            # the album you have, whatever it is
+    assert album_rank("Nevermind", "Some Album", compilation=True) == 2  # when the service says so

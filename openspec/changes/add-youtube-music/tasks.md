@@ -18,37 +18,37 @@
 
 ## 3. Matching
 
-- [ ] 3.1 `ytmusic.find(song)`: the artist-and-title search, the title-only second search, the title, artist, 5-second, and explicit checks, and the self-match for `youtube:` songs
-- [ ] 3.2 Record matches and misses in `song_links` under target `ytmusic`, with the existing retry period, and pace searches at 0.4 seconds
-- [ ] 3.3 `mirror.candidates()` for the `ytmusic` target, so the not-found page's search-and-pick works
-- [ ] 3.4 Tests from recorded search answers: a first-result match, an artist-variant match through the title search, a wrong-length rejection, an explicit and clean pair, and no second search for a remembered miss
-- [ ] 3.5 Run the matcher on 250 library songs and record the match rate in the design (the spike's plain search got 76%)
+- [x] 3.1 `ytmusic.find(song)`: the artist-and-title search, the title-only second search, the title, artist, 5-second, and explicit checks, and the self-match for `youtube:` songs
+- [x] 3.2 Record matches and misses in `song_links` under target `ytmusic`, with the existing retry period, and pace searches at 0.4 seconds
+- [x] 3.3 `mirror.candidates()` for the `ytmusic` target, so the not-found page's search-and-pick works
+- [x] 3.4 Tests from recorded search answers: a first-result match, an artist-variant match through the title search, a wrong-length rejection, an explicit and clean pair, and no second search for a remembered miss
+- [x] 3.5 Run the matcher on 250 library songs and record the match rate in the design (the spike's plain search got 76%)
 
 ## 4. Copies
 
-- [ ] 4.1 Add `ytmusic` to `mirror.TARGETS` and `targets_for()` for every other source, and Spotify and Apple Music as targets for `ytmusic` playlists; `_copy_ready` for the new target
-- [ ] 4.2 Create the private playlist, read what it has, add only new songs in batches of 100, and fall back to one at a time for a refused batch
-- [ ] 4.3 Remove only songs in `mirror_songs`, then read back after a short wait and report any still there
-- [ ] 4.4 Copy panel, last-activity label, and not-found page for the third target
-- [ ] 4.5 Tests with a fake client: first copy, update, a duplicate not sent, a refused batch narrowed to one song, a removal that didn't take, and that a non-owner can't copy
+- [x] 4.1 Add `ytmusic` to `mirror.TARGETS` and `targets_for()` for every other source, and Spotify and Apple Music as targets for `ytmusic` playlists; `_copy_ready` for the new target
+- [x] 4.2 Create the private playlist, read what it has, add only new songs in batches of 100, and fall back to one at a time for a refused batch
+- [x] 4.3 Remove only songs in `mirror_songs`, then read back after a short wait and report any still there
+- [x] 4.4 Copy panel, last-activity label, and not-found page for the third target
+- [x] 4.5 Tests with a fake client: first copy, update, a duplicate not sent, a refused batch narrowed to one song, a removal that didn't take, and that a non-owner can't copy
 
 ## 5. Uploads
 
-- [ ] 5.1 Check on a real personal account whether an uploaded song can be added to a normal playlist, and record the answer in the design
-- [ ] 5.2 `ytmusic.upload(cfg, path)`: format and size checks, the upload, and the wait for the song to appear in the account's uploads (title, artist, and length; up to 2 minutes)
-- [ ] 5.3 Record uploads in `song_links` so a file is never uploaded twice, and add uploaded songs to the copy when 5.1 allows it
-- [ ] 5.4 The **Upload songs YouTube Music doesn't have** option on copies of `local` playlists, saved per copy; progress and the list of songs not uploaded with reasons
-- [ ] 5.5 The brand-account note in place of the option, and the "accept the use policy in the browser first" stop
-- [ ] 5.6 Tests with a fake client: one upload per file across two copies, a file too big, an unsupported format, a brand account, the policy refusal, and an upload that never appears
+- [x] 5.1 Check on a real personal account whether an uploaded song can be added to a normal playlist, and record the answer in the design
+- [x] 5.2 `ytmusic.upload(cfg, path)`: format and size checks, the upload, and the wait for the song to appear in the account's uploads (title, artist, and length; up to 2 minutes)
+- [x] 5.3 Record uploads in `song_links` so a file is never uploaded twice, and add uploaded songs to the copy when 5.1 allows it
+- [x] 5.4 The **Upload songs YouTube Music doesn't have** option on copies of `local` playlists, saved per copy; progress and the list of songs not uploaded with reasons
+- [x] 5.5 The brand-account note in place of the option, and the "accept the use policy in the browser first" stop
+- [x] 5.6 Tests with a fake client: one upload per file across two copies, a file too big, an unsupported format, a brand account, the policy refusal, and an upload that never appears
 
 ## 6. Library sync
 
-- [ ] 6.1 Add the `ytmusic_library` table and the per-profile options (on or off, mode, folders) in `kv`
-- [ ] 6.2 `ytmusic.add_to_library(song)`: the signed-in search, the add token, and the skip for songs already in the library
-- [ ] 6.3 The sync job: library songs in the chosen folders that aren't recorded yet, catalog first or upload everything by the profile's mode, one at a time, pausable, each outcome recorded, and failures retried after 30 days
-- [ ] 6.4 Run it after the scheduled library scan for each profile that switched it on, never two jobs for one account at once
-- [ ] 6.5 The options and status on the Profiles page: the two modes explained, folder choice, progress, counts by outcome, the list of failures with reasons, and **Pause**
-- [ ] 6.6 Tests with a fake client: both modes, a restart that repeats nothing, a song already in the library, an unsupported file, a brand account (catalog only), a mode switch, and that removing a local file removes nothing
+- [x] 6.1 Add the `ytmusic_library` table and the per-profile options (on or off, mode, folders) in `kv`
+- [x] 6.2 `ytmusic.add_to_library(song)`: the signed-in search, the add token, and the skip for songs already in the library
+- [x] 6.3 The sync job: library songs in the chosen folders that aren't recorded yet, catalog first or upload everything by the profile's mode, one at a time, pausable, each outcome recorded, and failures retried after 30 days
+- [x] 6.4 Run it after the scheduled library scan for each profile that switched it on, never two jobs for one account at once
+- [x] 6.5 The options and status on the Profiles page: the two modes explained, folder choice, progress, counts by outcome, the list of failures with reasons, and **Pause**
+- [x] 6.6 Tests with a fake client: both modes, a restart that repeats nothing, a song already in the library, an unsupported file, a brand account (catalog only), a mode switch, and that removing a local file removes nothing
 - [ ] 6.7 Run it on the user's account for one folder, check the result in YouTube Music, and note any refusals or slowdowns before running the whole library
 
 ## 7. Favorites

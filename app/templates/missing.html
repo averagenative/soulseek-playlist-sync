@@ -7,7 +7,7 @@
 <p class="muted">{{ total|n }} {{ 'song' if total == 1 else 'songs' }} in {{ p.name }} weren't found when the app searched {{ label }}.
   Some aren't on {{ label }} at all. Others are there under another title, version, or artist.
   Click <b>Find</b> to search {{ label }} yourself and pick the right song.
-  {% if mirror and mirror.url %}{% if target == 'apple' %}It goes into the {{ label }} copy right away.{% else %}It goes into the {{ label }} copy at the next Update.{% endif %}{% endif %}</p>
+  {% if mirror and mirror.url %}{% if target in ('apple', 'ytmusic') %}It goes into the {{ label }} copy right away.{% else %}It goes into the {{ label }} copy at the next Update.{% endif %}{% endif %}</p>
 
 {% if done %}<p class="notice ok" role="status">{{ done }}</p>{% endif %}
 {% if not mine %}<p class="notice info">This is {{ owner_name }}'s playlist, so only {{ owner_name }} can find songs for its copy.</p>
