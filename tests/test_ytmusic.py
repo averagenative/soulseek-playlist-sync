@@ -100,6 +100,7 @@ class FakeYT:
 
     def upload_song(self, path):
         self.calls.append(("upload", path.rsplit("/", 1)[-1]))
+        assert path.rsplit(".", 1)[-1].islower() and open(path, "rb").read(1)      # as ytmusicapi requires
         if self.busy:
             self.busy -= 1
             return type("R", (), {"status_code": 503})()
@@ -546,3 +547,11 @@ def test_a_busy_upload_is_asked_again(cfg, fake, fast_uploads, monkeypatch):
         c.execute("UPDATE ytmusic_library SET at = at - 3700 WHERE how = 'failed'")
     ytmusic.sync_library(cfg)
     assert hows(cfg)["Megamix Two"] == "upload"
+
+
+def test_a_capitalized_extension_still_uploads(cfg, fake, fast_uploads):
+    ytmusic.connect(cfg, FIREFOX)
+    local_songs(cfg, ["Shouty"], ext=".Mp3")
+    ytmusic.save_sync_options(1, on=True, mode="upload", folders=["Mixes"])
+    ytmusic.sync_library(cfg)
+    assert hows(cfg) == {"Shouty": "upload"} and [c[1] for c in fake.calls if c[0] == "upload"] == ["01 Shouty.mp3"]

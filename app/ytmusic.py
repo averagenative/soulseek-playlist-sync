@@ -514,7 +514,7 @@ class Mirror:
         playlist needs. Without, return None as soon as the file is sent: the library sync needs no ID."""
         before = {u.get("videoId") for u in self._uploads(fresh=wait)}
         for pause in (*BUSY_WAITS, None):
-            r = call(self.yt.upload_song, str(path))
+            r = self._send_file(path)
             code = getattr(r, "status_code", None)
             if not (isinstance(code, int) and code >= 500 and pause is not None):
                 break
@@ -537,6 +537,19 @@ class Mirror:
                 return found
         raise Temporary("The file was uploaded, but YouTube Music hasn't finished processing it. "
                         "The next update picks it up.")
+
+    def _send_file(self, path):
+        """Hand one file to ytmusicapi. It only takes lowercase extensions, so "Song.Mp3" goes up through a
+        link with a lowercase one."""
+        import tempfile
+        from pathlib import Path
+        p = Path(path)
+        if p.suffix == p.suffix.lower():
+            return call(self.yt.upload_song, str(p))
+        with tempfile.TemporaryDirectory() as d:
+            link = Path(d) / (p.stem + p.suffix.lower())
+            os.symlink(p.resolve(), link)
+            return call(self.yt.upload_song, str(link))
 
     def upload_for(self, key: str, song: dict, path, wait: bool = True) -> str | None:
         """The YouTube Music ID of this song's upload, uploading its file when the account doesn't have it.
