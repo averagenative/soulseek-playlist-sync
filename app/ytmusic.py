@@ -502,13 +502,16 @@ class Mirror:
                 return u["videoId"]
         return None
 
-    def upload(self, path, song: dict) -> str:
-        """Upload one file and wait until it's in the account. Returns its YouTube Music ID."""
-        before = {u.get("videoId") for u in self._uploads(fresh=True)}
+    def upload(self, path, song: dict, wait: bool = True) -> str | None:
+        """Upload one file. With wait, stay until YouTube Music has processed it and return its ID, which a
+        playlist needs. Without, return None as soon as the file is sent: the library sync needs no ID."""
+        before = {u.get("videoId") for u in self._uploads(fresh=wait)}
         r = call(self.yt.upload_song, str(path))
         if str(r) != "STATUS_SUCCEEDED" and getattr(r, "value", None) != "STATUS_SUCCEEDED":
             code = getattr(r, "status_code", "no answer")
             raise Refused(f"YouTube Music refused the upload ({code}). " + ("" if before - {None} else FIRST_UPLOAD))
+        if not wait:
+            return None
         end = time.monotonic() + UPLOAD_WAIT
         while time.monotonic() < end:
             time.sleep(UPLOAD_POLL)
@@ -521,13 +524,15 @@ class Mirror:
         raise Temporary("The file was uploaded, but YouTube Music hasn't finished processing it. "
                         "The next update picks it up.")
 
-    def upload_for(self, key: str, song: dict, path) -> str | None:
+    def upload_for(self, key: str, song: dict, path, wait: bool = True) -> str | None:
         """The YouTube Music ID of this song's upload, uploading its file when the account doesn't have it.
-        None when it can't be uploaded; why is recorded for the page. Each file goes up once per account."""
+        None when it can't be uploaded; why is recorded for the page. Each file goes up once per account.
+        wait=False (the library sync) doesn't wait for the ID: the upload is recorded without one, and a
+        later copy finds it among the account's uploads."""
         profile = self.cfg.profile
         rec = recorded(profile).get(key)
-        if rec and rec["how"] == "upload" and rec["remote_id"]:
-            return rec["remote_id"]
+        if rec and rec["how"] == "upload" and (rec["remote_id"] or not wait):
+            return rec["remote_id"] or None
         if rec and rec["how"] == "failed" and time.time() - rec["at"] < RETRY_FAILED and "processing" not in (rec["detail"] or ""):
             return None
         if is_brand(self.cfg):
@@ -538,7 +543,7 @@ class Mirror:
             record(profile, key, "failed", detail=problem)
             return None
         try:
-            vid = self.find_upload(song) or self.upload(path, song)
+            vid = self.find_upload(song) or self.upload(path, song, wait)
         except SignedOut:
             raise
         except Refused as e:
@@ -714,7 +719,7 @@ def sync_library(cfg: Config) -> None:
                         break
                 else:
                     _set_sync_status(me, step=f"Uploading {label}", done=done)
-                    m.upload_for(key, song, s["path"])
+                    m.upload_for(key, song, s["path"], wait=False)
                     if m.upload_stopped and o["mode"] == "upload":
                         break
                     if m.upload_stopped:
