@@ -731,9 +731,10 @@ def sync_library(cfg: Config) -> None:
     o = sync_options(me)
     songs = _sync_songs(cfg, o["folders"])
     todo = _sync_todo(songs, recorded(me), o["mode"])
-    _set_sync_status(me, state="running", started=time.time(), finished=None, error=None, note=None, done=0,
-                     total=len(todo), step="Starting")
-    done = 0
+    # Progress counts every song in the chosen folders, so it reads the same after a restart.
+    done = len(songs) - len(todo)
+    _set_sync_status(me, state="running", started=time.time(), finished=None, error=None, note=None, done=done,
+                     total=len(songs), step="Starting")
     try:
         with Mirror(cfg) as m:
             for key in todo:

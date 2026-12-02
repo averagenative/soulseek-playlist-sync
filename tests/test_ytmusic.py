@@ -481,7 +481,8 @@ def test_library_sync_catalog_first(cfg, fake, fast_uploads):
     assert hows(cfg) == {"Megamix One": "upload", "Green Machine": "catalog", "Misirlou": "catalog"}
     assert fake.saved == {"mis", "gm1"} and [c[1] for c in fake.calls if c[0] == "save"] == [["add:gm1"]]
     assert [c[1] for c in fake.calls if c[0] == "upload"] == ["01 Megamix One.mp3"]
-    assert ytmusic.sync_status(1)["state"] == "done"
+    st = ytmusic.sync_status(1)
+    assert st["state"] == "done" and (st["done"], st["total"]) == (3, 3)
     assert ytmusic.sync_counts(cfg) == {"total": 3, "catalog": 2, "upload": 1, "failed": 0, "waiting": 0}
     # A second pass, like after a restart, does nothing again. A new file is picked up.
     fake.calls.clear()
