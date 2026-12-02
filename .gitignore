@@ -21,3 +21,7 @@ __pycache__/
 /secrets/
 /slskd/
 /gluetun/
+
+# YouTube Music sign-in files: a full Google session cookie
+*headers*.json
+headers.txt
