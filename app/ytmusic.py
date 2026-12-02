@@ -742,6 +742,7 @@ def sync_library(cfg: Config) -> None:
                     _set_sync_status(me, state="paused", finished=time.time(), step=None, done=done)
                     return
                 s = songs[key]
+                _set_sync_status(me, done=done)
                 song = {"key": key, "title": s["title"], "artist": s["artist"], "album": s["album"], "content_rating": "unknown",
                         "duration_ms": int(s["duration"] * 1000) if s["duration"] else None}
                 label = f"{s['artist'] or 'Unknown artist'} - {s['title'] or 'Untitled'}"

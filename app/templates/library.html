@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import artist_link %}
+{% from "_macros.html" import artist_link, meter %}
 {% block title %}My music · Playlist Sync{% endblock %}
 {% block crumb_here %}<span class="sep">/</span><span class="here">My music</span>{% endblock %}
 {% block content %}
@@ -8,6 +8,7 @@
     <div class="eyebrow">Your library</div>
     <h1>My music</h1>
     <div class="muted small">{{ library.files|n }} files on disk &middot; {{ library.scan or 'not scanned yet' }}</div>
+  {% if library.scan and library.scan.startswith("running") %}{{ meter(library.scan, "wide") }}{% endif %}
   </div>
   <form method="post" action="/library/scan?back=/library" class="inline"><button class="btn small">Rescan library</button></form>
 </section>

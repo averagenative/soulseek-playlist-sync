@@ -1,11 +1,11 @@
-{% from "_macros.html" import artist_link, segbar, thumb %}
+{% from "_macros.html" import artist_link, meter, segbar, thumb %}
 {% macro why(detail) %}{% set short = detail|why %}
 <details class="why small"><summary title="{{ detail }}">{{ short or detail }}</summary>
   <div class="muted">{{ detail }}</div></details>{% endmacro %}
 <div data-active="{{ 1 if active else 0 }}" data-busy="{{ 1 if p.busy else 0 }}">
   <div style="margin-bottom: 10px">{{ segbar(counts, active) }}</div>
   <div class="counts">
-    {% if p.busy %}<span class="badge busy">{{ p.busy }}</span>{% endif %}
+    {% if p.busy %}<span class="badge busy">{{ p.busy }}</span>{{ meter(p.busy, "inline-meter") }}{% endif %}
     {% for status, n in counts.items() %}
       {% if local and status == 'skipped' %}
       <a class="badge {{ status }}" href="/playlists/{{ p.id }}?show=left_out" title="Show the songs you took out">{{ STATUS_LABELS[status] }} {{ n }}</a>

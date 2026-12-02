@@ -35,3 +35,10 @@
 {% macro artist_link(name, cls="quiet") -%}
   {% if name %}<a class="{{ cls }}" href="/artists/by-name?n={{ name|urlencode }}">{{ name }}</a>{% else %}Unknown artist{% endif %}
 {%- endmacro %}
+
+
+{# A progress bar for a job, from its own words ("... (120/3,400)"). Nothing when the words carry no count. #}
+{% macro meter(text, extra="") -%}
+  {% set p = text|pct %}
+  {% if p is not none %}<span class="meter {{ extra }}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ p }}"><span style="width: {{ p }}%"></span></span>{% endif %}
+{%- endmacro %}

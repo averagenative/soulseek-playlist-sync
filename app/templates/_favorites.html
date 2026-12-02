@@ -1,3 +1,4 @@
+{% from "_macros.html" import meter %}
 {% set f = fav %}
 {% macro song_list(key, title) %}
   {% if f[key] %}
@@ -12,6 +13,7 @@
   <legend>Status</legend>
   {% if fav_running %}
     <p><span class="badge busy">{{ 'Syncing' if f.mode == 'sync' else 'Checking' }}</span> {{ f.step or '' }}</p>
+    {{ meter(f.step, "wide") }}
     <p class="muted small">A first run searches the other services for each song, roughly 100 songs a minute. Later runs only look at new favorites.</p>
   {% elif f.state == 'error' %}
     <p class="notice bad">The last {{ 'sync' if f.mode == 'sync' else 'check' }} stopped: {{ f.error }}</p>

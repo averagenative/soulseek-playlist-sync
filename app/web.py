@@ -94,6 +94,21 @@ def _ago(ts) -> str:
 # A number that changes whenever a stylesheet or script does, added to their addresses so a browser never
 # keeps using one from before an update.
 templates.env.globals["STATIC_V"] = str(int(max(f.stat().st_mtime for f in (HERE / "static").iterdir() if f.is_file())))
+_COUNTS = re.compile(r"(\d[\d,]*)\s*(?:/|of)\s*(\d[\d,]*)")
+
+
+def _pct_text(text) -> float | None:
+    """How far along a job is, from its own words: "Matching on Spotify (120/3,400)" or "read 500 of 2,000
+    changed files" -> a percentage. None when the text has no such count, so pages show a bar only when
+    there's something to measure."""
+    m = _COUNTS.search(str(text or ""))
+    if not m:
+        return None
+    done, total = (int(x.replace(",", "")) for x in m.groups())
+    return round(100.0 * done / total, 1) if total and done <= total else None
+
+
+templates.env.filters["pct"] = _pct_text
 templates.env.filters["ago"] = _ago
 templates.env.filters["n"] = lambda v: f"{v or 0:,}"
 
@@ -235,6 +250,11 @@ def _common() -> dict:
     }
 
 
+def _pct(st: dict) -> float | None:
+    """How far a job is, 0 to 100, when it knows its total."""
+    return round(min(100.0, 100.0 * (st.get("done") or 0) / st["total"]), 1) if st.get("total") else None
+
+
 def _progress(st: dict) -> str:
     step = st.get("step") or "Starting"
     return f"{step} ({st['done']:,} of {st['total']:,})" if st.get("total") else step
@@ -250,9 +270,10 @@ def _activity(cfg: Config, me: dict | None) -> dict:
     scan = db.get_kv("library_scan") or ""
     if scan.startswith("running"):
         jobs.append({"title": "Scanning your music library", "detail": scan.partition(": ")[2] or "Looking for new and changed files",
-                     "url": "/library"})
+                     "pct": _pct_text(scan), "url": "/library"})
     if ytmusic.sync_running(mine):
-        jobs.append({"title": "Syncing your music to YouTube Music", "detail": _progress(ytmusic.sync_status(mine)),
+        st = ytmusic.sync_status(mine)
+        jobs.append({"title": "Syncing your music to YouTube Music", "detail": _progress(st), "pct": _pct(st),
                      "url": "/profiles#ytmusic-sync"})
     with db.connect() as c:
         busy = c.execute("SELECT id, name, busy, owner FROM playlists WHERE busy IS NOT NULL ORDER BY name COLLATE NOCASE").fetchall()
@@ -263,16 +284,20 @@ def _activity(cfg: Config, me: dict | None) -> dict:
                            "AND i.want = 1 AND i.skip = 0))").fetchone()[0]
     for p in busy:
         whose = "" if p["owner"] == mine else f" ({profiles.name_of(p['owner'])}'s)"
-        jobs.append({"title": f"{p['name']}{whose}", "detail": p["busy"], "url": f"/playlists/{p['id']}"})
+        jobs.append({"title": f"{p['name']}{whose}", "detail": p["busy"], "pct": _pct_text(p["busy"]),
+                     "url": f"/playlists/{p['id']}"})
     if moving:
         jobs.append({"title": "Downloads", "detail": f"{moving:,} {'song' if moving == 1 else 'songs'} being searched for or downloaded",
                      "url": "/downloads"})
     if favorites.running(mine):
-        jobs.append({"title": "Syncing favorites", "detail": favorites.status(mine).get("step") or "Starting", "url": "/favorites"})
+        step = favorites.status(mine).get("step") or "Starting"
+        jobs.append({"title": "Syncing favorites", "detail": step, "pct": _pct_text(step), "url": "/favorites"})
     if hits.running():
-        jobs.append({"title": "Looking up songs for hits playlists", "detail": _progress(hits.status()), "url": None})
+        jobs.append({"title": "Looking up songs for hits playlists", "detail": _progress(hits.status()),
+                     "pct": _pct(hits.status()), "url": None})
     if artists.running():
-        jobs.append({"title": "Looking up artists", "detail": _progress(artists.status()), "url": "/artists"})
+        jobs.append({"title": "Looking up artists", "detail": _progress(artists.status()), "pct": _pct(artists.status()),
+                     "url": "/artists"})
 
     if ytmusic.needs_reconnect(cfg):
         alerts.append({"title": "YouTube Music signed you out", "detail": "Paste fresh headers to reconnect.", "url": "/ytmusic/connect"})

@@ -2,6 +2,7 @@
   <legend>Song lookups</legend>
   {% if hs_running %}
     <p><span class="badge busy">Looking up</span> {{ hs.step or 'Starting' }}{% if hs.total %}: {{ hs.done|n }} of {{ hs.total|n }}{% endif %}</p>
+    {% if hs.total %}<span class="meter wide" role="progressbar" aria-valuemin="0" aria-valuemax="{{ hs.total }}" aria-valuenow="{{ hs.done }}"><span style="width: {{ [100, 100 * hs.done / hs.total]|min }}%"></span></span>{% endif %}
     <p class="muted small">The first run takes an hour or two: MusicBrainz answers one request a second. The playlist updates
       after each step. Later runs only look up new songs and counts that are more than 90 days old.</p>
   {% elif hs.state == 'failed' %}

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import cover, segbar, source %}
 {% block crumbs %}{% endblock %}
+{% from "_macros.html" import meter %}
 {% block content %}
 <section class="bar">
   <div>
@@ -36,6 +37,7 @@
 
 <section class="foot-row">
   <span class="muted small">Library index: {{ '{:,}'.format(library.files) }} files &middot; {{ library.scan or 'not scanned yet' }}</span>
+  {% if library.scan and library.scan.startswith("running") %}{{ meter(library.scan, "wide") }}{% endif %}
   <form method="post" action="/library/scan" class="inline"><button class="btn small">Rescan library</button></form>
 </section>
 {% endblock %}

@@ -42,7 +42,8 @@
         <div class="eyebrow">Running now</div>
         {% if jobs %}
         <ul>{% for j in jobs %}<li>{% if j.url %}<a href="{{ j.url }}"><b>{{ j.title }}</b></a>{% else %}<b>{{ j.title }}</b>{% endif %}
-          <div class="muted small">{{ j.detail }}</div></li>{% endfor %}</ul>
+          <div class="muted small">{{ j.detail }}</div>
+          {% if j.pct is not none and j.pct is defined %}<span class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ j.pct }}"><span style="width: {{ j.pct }}%"></span></span>{% endif %}</li>{% endfor %}</ul>
         {% else %}<p class="muted small">Nothing is running.</p>{% endif %}
       </div>
     </details>

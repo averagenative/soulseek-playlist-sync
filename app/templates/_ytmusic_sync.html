@@ -1,6 +1,6 @@
 <div data-active="{{ 1 if ys_running else 0 }}">
 {% if ys_running %}
-  <p><span class="badge busy">Syncing</span> {{ ys_status.step or 'Starting' }}{% if ys_status.total %} &middot; {{ ys_status.done|n }} of {{ ys_status.total|n }}{% endif %}</p>
+  <p><span class="badge busy">Syncing</span> {{ ys_status.step or 'Starting' }}</p>
 {% elif ys_status.state == 'failed' %}
   <p class="notice bad small">The sync stopped: {{ ys_status.error }}</p>
 {% elif ys_status.state == 'paused' or ys.paused %}
@@ -9,9 +9,24 @@
   <p class="muted small">Last sync finished {{ ys_status.finished|ago }}. It runs again after each library scan, every 6 hours.</p>
 {% endif %}
 {% if ys_status.note and not ys_running %}<p class="notice warn small">{{ ys_status.note }}</p>{% endif %}
-{% if ys_counts %}
-  <p class="small">Of {{ ys_counts.total|n }} songs in these folders: {{ ys_counts.catalog|n }} added from YouTube Music's catalog,
-    {{ ys_counts.upload|n }} uploaded, {{ ys_counts.waiting|n }} waiting{% if ys_counts.failed %}, and {{ ys_counts.failed|n }} that couldn't be added{% endif %}.</p>
+{% if ys_counts and ys_counts.total %}
+  {% set t = ys_counts.total %}
+  {% set got = ys_counts.catalog + ys_counts.upload %}
+  <div class="sync-progress">
+    <div class="sync-head"><b>{{ (100 * got / t)|round(1) }}%</b> <span class="muted small">{{ got|n }} of {{ t|n }} songs are in your YouTube Music library</span></div>
+    <div class="segbar tall {{ 'live' if ys_running else '' }}" role="progressbar" aria-valuemin="0" aria-valuemax="{{ t }}" aria-valuenow="{{ got }}"
+         aria-label="{{ got }} of {{ t }} songs synced">
+      {% if ys_counts.catalog %}<span class="synced" style="width: {{ 100 * ys_counts.catalog / t }}%" title="{{ ys_counts.catalog|n }} from the catalog"></span>{% endif %}
+      {% if ys_counts.upload %}<span class="in_library" style="width: {{ 100 * ys_counts.upload / t }}%" title="{{ ys_counts.upload|n }} uploaded"></span>{% endif %}
+      {% if ys_counts.failed %}<span class="bad" style="width: {{ 100 * ys_counts.failed / t }}%" title="{{ ys_counts.failed|n }} couldn't be added"></span>{% endif %}
+    </div>
+    <div class="legend small">
+      <span class="key synced">{{ ys_counts.catalog|n }} from the catalog</span>
+      <span class="key in_library">{{ ys_counts.upload|n }} uploaded</span>
+      {% if ys_counts.failed %}<span class="key bad">{{ ys_counts.failed|n }} couldn't be added</span>{% endif %}
+      <span class="key waiting-key">{{ ys_counts.waiting|n }} waiting</span>
+    </div>
+  </div>
 {% elif ys.on %}
   <p class="notice warn small">Choose at least one folder to sync.</p>
 {% endif %}

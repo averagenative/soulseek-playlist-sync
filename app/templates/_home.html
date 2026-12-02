@@ -1,4 +1,5 @@
 {% from "_macros.html" import cover, segbar, source %}
+{% from "_macros.html" import meter %}
 {% set ns = namespace(active=False) %}{% for p in playlists %}{% if p.busy or p.counts.get("downloading") or p.counts.get("queued") or p.counts.get("searching") or p.counts.get("waiting") %}{% set ns.active = True %}{% endif %}{% endfor %}
 <div data-active="{{ 1 if ns.active else 0 }}">
 {% if not apple_configured %}
@@ -33,7 +34,7 @@
       </div>
       {{ segbar(p.counts, live) }}
       <div class="foot">
-        <span class="muted small">{% if p.busy %}<span class="badge busy">{{ p.busy }}</span>{% else %}{{ p.activity }} {{ p.activity_at|ago }}{% endif %}</span>
+        <span class="muted small">{% if p.busy %}<span class="badge busy">{{ p.busy }}</span>{{ meter(p.busy) }}{% else %}{{ p.activity }} {{ p.activity_at|ago }}{% endif %}</span>
         {% if p.source == 'local' or not g.mine %}
           <a class="btn small" href="/playlists/{{ p.id }}">Open</a>
         {% elif done < total.n %}

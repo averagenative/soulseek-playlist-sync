@@ -258,6 +258,11 @@ def test_pages_never_show_the_cookie(cfg, fake, monkeypatch):
         assert r.status_code == 303 and ytmusic.sync_options(1) == {"on": True, "mode": "upload", "folders": [], "paused": False}
         prof = client.get("/profiles").text
         assert "Sync my music to YouTube Music" in prof and "Choose at least one folder" in prof
+        local_songs(cfg, ["Megamix One", "Megamix Two"])
+        ytmusic.save_sync_options(1, folders=["Mixes"])
+        ytmusic.record(1, library.song_key("Rjd2", "Megamix One", ""), "upload")
+        part = client.get("/partials/ytmusic-sync").text
+        assert "<b>50.0%</b>" in part and "1 of 2 songs are in your YouTube Music library" in part and "segbar tall" in part
         assert client.get("/partials/ytmusic-sync").status_code == 200
         client.post("/ytmusic/disconnect")
         assert not ytmusic.connected(cfg)
@@ -589,8 +594,17 @@ def test_the_bell_lists_running_jobs_and_problems(cfg, fake, monkeypatch):
         monkeypatch.setattr(ytmusic, "sync_running", lambda profile: True)
         nav = client.get("/").text
         assert 'href="/playlists/spotify:sp1"><b>Desert</b>' in nav and "Checking" in nav
+        # Any job that says how far it is gets a bar, on its own page and in the bell.
+        with db.connect() as c:
+            c.execute("UPDATE playlists SET busy = 'Matching on YouTube Music (50/200), 10 added' WHERE id = ?", (pid,))
+        assert 'style="width: 25.0%"' in client.get("/partials/nav").text
+        assert 'style="width: 25.0%"' in client.get(f"/playlists/{pid}/rows").text
+        assert web._pct_text("running: read 500 of 2,000 changed files") == 25.0 and web._pct_text("Starting") is None
+        with db.connect() as c:
+            c.execute("UPDATE playlists SET busy = 'Checking' WHERE id = ?", (pid,))
         assert "Syncing your music to YouTube Music" in nav and "Finding Kyuss - Thumb (12 of 3,400)" in nav
         assert '<span class="bell-count">2</span>' in nav and 'data-active="1"' in nav
+        assert 'role="progressbar"' in nav and 'style="width: 0.4%"' in nav                 # 12 of 3,400
         fake.signed_in = False
         ytmusic.check(cfg, force=True)
         nav = client.get("/partials/nav").text

@@ -2,6 +2,7 @@
   <legend>Artist lookups</legend>
   {% if ast_running %}
     <p><span class="badge busy">Looking up</span> {{ ast.step or 'Starting' }}{% if ast.total %}: {{ ast.done|n }} of {{ ast.total|n }}{% endif %}</p>
+    {% if ast.total %}<span class="meter wide" role="progressbar" aria-valuemin="0" aria-valuemax="{{ ast.total }}" aria-valuenow="{{ ast.done }}"><span style="width: {{ [100, 100 * ast.done / ast.total]|min }}%"></span></span>{% endif %}
     {% if ast.full %}<p class="muted small">The first run takes an hour or two: MusicBrainz answers one request a second and Discogs 25 a minute.
       Pages fill in as it goes. Later runs only look up new artists and what's more than 60 or 180 days old.</p>{% endif %}
   {% elif ast.state == 'failed' %}
