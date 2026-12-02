@@ -321,6 +321,9 @@ UPLOAD_MAX = 300 * 1024 * 1024
 UPLOAD_WAIT = 120                  # seconds to wait for an uploaded song to show up in the account
 UPLOAD_POLL = 5
 RETRY_FAILED = 30 * 86400          # a song that couldn't be added is tried again after this
+RETRY_BUSY = 3600                  # ... or after this, when YouTube Music was only busy
+BUSY = "YouTube Music was busy"    # how a temporary refusal is recorded
+BUSY_WAITS = (5, 20, 60)           # seconds before asking again after a 5xx answer to an upload
 FIRST_UPLOAD = ("If this account has never uploaded music, upload one song at music.youtube.com first "
                 "(your picture, then Upload music) to accept Google's upload policy, then try again.")
 NO_BRAND_UPLOADS = "Google doesn't allow music uploads on this kind of account (a brand account)."
@@ -336,6 +339,10 @@ def record(profile: int, key: str, how: str, remote_id: str | None = None, detai
     with db.connect() as c:
         c.execute("INSERT OR REPLACE INTO ytmusic_library (profile, song_key, how, remote_id, at, detail) "
                   "VALUES (?, ?, ?, ?, ?, ?)", (profile, key, how, remote_id, time.time(), detail))
+
+
+def _retry_after(rec: dict) -> float:
+    return RETRY_BUSY if (rec.get("detail") or "").startswith(BUSY) else RETRY_FAILED
 
 
 def upload_problem(path) -> str | None:
@@ -506,9 +513,16 @@ class Mirror:
         """Upload one file. With wait, stay until YouTube Music has processed it and return its ID, which a
         playlist needs. Without, return None as soon as the file is sent: the library sync needs no ID."""
         before = {u.get("videoId") for u in self._uploads(fresh=wait)}
-        r = call(self.yt.upload_song, str(path))
+        for pause in (*BUSY_WAITS, None):
+            r = call(self.yt.upload_song, str(path))
+            code = getattr(r, "status_code", None)
+            if not (isinstance(code, int) and code >= 500 and pause is not None):
+                break
+            time.sleep(pause)               # several uploads in a row can get a 503: it passes
         if str(r) != "STATUS_SUCCEEDED" and getattr(r, "value", None) != "STATUS_SUCCEEDED":
             code = getattr(r, "status_code", "no answer")
+            if isinstance(code, int) and code >= 500:
+                raise Temporary(f"{BUSY} ({code}). The next sync tries this song again.")
             raise Refused(f"YouTube Music refused the upload ({code}). " + ("" if before - {None} else FIRST_UPLOAD))
         if not wait:
             return None
@@ -533,7 +547,7 @@ class Mirror:
         rec = recorded(profile).get(key)
         if rec and rec["how"] == "upload" and (rec["remote_id"] or not wait):
             return rec["remote_id"] or None
-        if rec and rec["how"] == "failed" and time.time() - rec["at"] < RETRY_FAILED and "processing" not in (rec["detail"] or ""):
+        if rec and rec["how"] == "failed" and time.time() - rec["at"] < _retry_after(rec) and "processing" not in (rec["detail"] or ""):
             return None
         if is_brand(self.cfg):
             self.upload_stopped = NO_BRAND_UPLOADS
@@ -643,7 +657,7 @@ def _sync_todo(songs: dict, rec: dict, mode: str) -> list[str]:
     now, todo = time.time(), []
     for k in songs:
         r = rec.get(k)
-        if r is None or (r["how"] == "failed" and now - r["at"] >= RETRY_FAILED) or (mode == "upload" and r["how"] == "catalog"):
+        if r is None or (r["how"] == "failed" and now - r["at"] >= _retry_after(r)) or (mode == "upload" and r["how"] == "catalog"):
             todo.append(k)
     return todo
 

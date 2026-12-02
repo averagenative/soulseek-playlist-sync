@@ -100,6 +100,9 @@ class FakeYT:
 
     def upload_song(self, path):
         self.calls.append(("upload", path.rsplit("/", 1)[-1]))
+        if self.busy:
+            self.busy -= 1
+            return type("R", (), {"status_code": 503})()
         if self.upload_answer != "STATUS_SUCCEEDED":
             return self.upload_answer
         if not self.slow:
@@ -109,6 +112,7 @@ class FakeYT:
 
     upload_answer = "STATUS_SUCCEEDED"
     slow = False
+    busy = 0                         # uploads that answer 503 before one works
 
     # --- the library
     def get_watch_playlist(self, video_id, limit=25):
@@ -521,3 +525,24 @@ def test_library_sync_on_a_brand_account_adds_from_the_catalog_only(cfg, fake, f
     ytmusic.sync_library(cfg)
     st = ytmusic.sync_status(1)
     assert st["state"] == "failed" and "signed you out" in st["error"] and hows(cfg) == {}
+
+
+def test_a_busy_upload_is_asked_again(cfg, fake, fast_uploads, monkeypatch):
+    monkeypatch.setattr(ytmusic, "BUSY_WAITS", (0, 0, 0))
+    setup_sync(cfg, "upload")
+    fake.busy = 2                                        # two 503s, then it works
+    ytmusic.sync_library(cfg)
+    assert hows(cfg) == {"Megamix One": "upload", "Green Machine": "upload", "Misirlou": "upload"}
+    # Busy through every try: recorded as busy, and tried again in an hour, not in a month.
+    local_songs(cfg, ["Megamix Two"])
+    fake.busy = 99
+    ytmusic.sync_library(cfg)
+    rec = ytmusic.recorded(1)[library.song_key("Rjd2", "Megamix Two", "")]
+    assert rec["how"] == "failed" and rec["detail"].startswith("YouTube Music was busy (503)")
+    fake.busy = 0
+    ytmusic.sync_library(cfg)
+    assert hows(cfg)["Megamix Two"] == "failed"          # within the hour: left alone
+    with db.connect() as c:
+        c.execute("UPDATE ytmusic_library SET at = at - 3700 WHERE how = 'failed'")
+    ytmusic.sync_library(cfg)
+    assert hows(cfg)["Megamix Two"] == "upload"
