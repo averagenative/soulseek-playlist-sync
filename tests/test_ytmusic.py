@@ -575,6 +575,8 @@ def test_the_bell_lists_running_jobs_and_problems(cfg, fake, monkeypatch):
         end = time.time() + 10
         while time.time() < end and not (db.get_kv("library_scan") or "").startswith("done"):
             time.sleep(0.02)
+        home = client.get("/").text
+        assert '/static/style.css?v=' in home and '/static/poll.js?v=' in home          # never a stale stylesheet
         nav = client.get("/partials/nav").text
         assert "Nothing is running." in nav and "bell-count" not in nav and 'data-active="0"' in nav
         # A playlist job, the library sync, and a sign-out all show, each with a link.

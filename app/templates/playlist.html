@@ -126,7 +126,7 @@
     {% elif rule %}<span class="muted small">They stay out when the playlist refreshes, and out of its copies.</span>{% endif %}
   </div>
 </form>
-<script src="/static/pick.js" defer></script>
+<script src="/static/pick.js?v={{ STATIC_V }}" defer></script>
 {% endif %}
 <div class="player" id="player" hidden>
   <img class="thumb" id="pl-art" alt="">
@@ -137,6 +137,6 @@
   <audio id="pl-audio" controls preload="none"></audio>
   <button class="btn tiny" id="pl-close" aria-label="Close the player">Close</button>
 </div>
-<script src="/static/player.js" defer></script>
-<script src="/static/zip.js" defer></script>
+<script src="/static/player.js?v={{ STATIC_V }}" defer></script>
+<script src="/static/zip.js?v={{ STATIC_V }}" defer></script>
 {% endblock %}

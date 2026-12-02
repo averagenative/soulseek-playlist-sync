@@ -55,6 +55,6 @@
 </div>
 {% if current %}<p class="muted small">You're signed in as {{ current.name }}. <a href="{{ next }}">Go back</a></p>{% endif %}
 </main>
-<script src="/static/theme.js" defer></script>
+<script src="/static/theme.js?v={{ STATIC_V }}" defer></script>
 </body>
 </html>

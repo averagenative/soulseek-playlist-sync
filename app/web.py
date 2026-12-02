@@ -91,6 +91,9 @@ def _ago(ts) -> str:
     return "just now"
 
 
+# A number that changes whenever a stylesheet or script does, added to their addresses so a browser never
+# keeps using one from before an update.
+templates.env.globals["STATIC_V"] = str(int(max(f.stat().st_mtime for f in (HERE / "static").iterdir() if f.is_file())))
 templates.env.filters["ago"] = _ago
 templates.env.filters["n"] = lambda v: f"{v or 0:,}"
 
